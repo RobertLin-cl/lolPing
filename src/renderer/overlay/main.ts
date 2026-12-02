@@ -46,8 +46,9 @@ let settings: OverlaySettings = overlaySettings(DEFAULT_SETTINGS);
 const [fallbackPing] = pingsFor([DEFAULT_CLICK_PING]);
 const volume = (): number => soundLevel(settings);
 
+let silentWheel = false;
 const tick = (): void => {
-  if (settings.tickSound) sounds.play(TICK_SOUND, volume() * 0.5);
+  if (settings.tickSound && !silentWheel) sounds.play(TICK_SOUND, volume() * 0.5);
 };
 const centers = centerIcons(settings);
 // The ask wheel is the ping wheel dressed in the teammate's colour, with each slice's intent label on hover.
@@ -147,13 +148,15 @@ const wheelOf = (p: { wheel?: WheelKind }): Wheel => (p.wheel === 'emote' ? emot
 
 window.overlay.on('overlay:settings', applySettings);
 window.overlay.on('wheel:open', (p) => {
+  silentWheel = p.silent === true;
   if (p.wheel !== 'emote') dressWheel(p.wheel === 'ask');
+  wheelOf(p).setSize(settings.wheelSizePx * (p.scale ?? 1));
   wheelOf(p).open(p.x, p.y);
 });
 window.overlay.on('wheel:move', (p) => wheelOf(p).move(p.x, p.y));
 window.overlay.on('wheel:release', (p) => {
   const chosen = wheelOf(p).release(p.x, p.y);
-  if (!chosen) return;
+  if (!chosen || p.silent) return;
   if (p.wheel === 'emote') {
     emote('self', localArt(chosen.key), chosen.x, chosen.y);
     window.overlay.reportEmote(chosen.key, chosen.x, chosen.y);

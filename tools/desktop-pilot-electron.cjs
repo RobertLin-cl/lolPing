@@ -49,10 +49,10 @@ app.whenReady().then(() => {
     status: { enabled: bootstrap.config.enabled, helper: 'starting' }, demo: Boolean(process.env.LOLPING_PILOT_DEMO),
   }));
   ipcMain.handle('pilot_stop', () => app.quit());
-  ipcMain.handle('pilot_placed', (event, { kind }) => {
+  ipcMain.handle('pilot_placed', (event, { kind, reference, x, y }) => {
     const displayId = slotFor(event).display.id;
     if (kind !== 'ping' && kind !== 'emote') throw new Error('Unknown wheel');
-    for (const { win } of windows) win.webContents.send('pilot-placed', JSON.stringify({ displayId, kind }));
+    for (const { win } of windows) win.webContents.send('pilot-placed', JSON.stringify({ displayId, kind, reference, x, y }));
   });
   ipcMain.handle('pilot_idle', (event, { idle }) => {
     const { win, display } = slotFor(event);

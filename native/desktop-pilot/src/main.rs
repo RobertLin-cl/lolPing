@@ -545,8 +545,9 @@ fn pilot_placed(window: tauri::WebviewWindow, app: tauri::AppHandle, pilot: taur
     reference: Option<String>, x: Option<f64>, y: Option<f64>) -> Result<(), String> {
     let display = display_for(&pilot, window.label())?;
     if kind != "ping" && kind != "emote" { return Err("Unknown wheel".into()); }
-    if let (Some(reference), Some(x), Some(y)) = (reference, x, y) { pilot.rooms.share(display.id, kind.clone(), reference, x, y); }
-    app.emit("pilot-placed", serde_json::json!({ "displayId": display.id, "kind": kind }).to_string()).map_err(|e| e.to_string())
+    if let (Some(reference), Some(x), Some(y)) = (&reference, x, y) { pilot.rooms.share(display.id, kind.clone(), reference.clone(), x, y); }
+    app.emit("pilot-placed", serde_json::json!({ "displayId": display.id, "kind": kind,
+        "reference": reference, "x": x, "y": y }).to_string()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

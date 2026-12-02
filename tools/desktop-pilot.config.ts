@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { pruneAssets } from './pruneAssets';
@@ -11,7 +11,8 @@ export default defineConfig({
     name: 'desktop-pilot-entry',
     enforce: 'pre',
     resolveId(source, importer) {
-      if (/\/shared\/emotes$/.test(source) && !importer?.replaceAll('\\', '/').endsWith('/pilotEmotes.ts')) {
+      if (importer && resolve(dirname(importer), source) === resolve('src/shared/emotes')
+        && !importer.replaceAll('\\', '/').endsWith('/pilotEmotes.ts')) {
         return resolve('src/renderer/shared/pilotEmotes.ts');
       }
     },

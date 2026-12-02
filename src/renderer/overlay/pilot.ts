@@ -2,6 +2,7 @@ import { PILOT_CH } from '../../shared/settingsChannels';
 import { OVERLAY_CHANNELS, type OverlayChannel, type OverlayEvents } from '../../shared/ipc';
 import { PilotInput } from '../../main/pilotInput';
 import { pilotRoomMessages } from '../../main/pilotRooms';
+import { pilotPlacedMessages } from '../../main/pilotMarks';
 import { HELPER_VERSION, parseHelperLine } from '../../shared/protocol';
 import { desktopPilotArt, desktopPilotRuntime, desktopPilotSettings } from '../../shared/desktopPilot';
 import { isEmoteRefShape } from '../../shared/emotes';
@@ -110,10 +111,8 @@ async function start(): Promise<void> {
     }
   });
   await host.listen(PILOT_CH.placementChanged, ({ payload }) => {
-    const placed = JSON.parse(payload) as { displayId: number; kind: string };
-    if (placed.displayId !== data.displayId) {
-      if (placed.kind === 'ping') dispatch('ping:unkeep', null);
-      if (placed.kind === 'emote') dispatch('emote:clear', { owner: 'self' });
+    for (const message of pilotPlacedMessages(JSON.parse(payload) as unknown, data.displays, settings)) {
+      if (message.displayId === data.displayId) dispatch(message.channel, message.payload);
     }
   });
   await host.listen(PILOT_CH.previewed, ({ payload }) => {

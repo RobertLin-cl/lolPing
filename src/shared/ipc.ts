@@ -31,9 +31,9 @@ export interface PingTag {
 export interface OverlayEvents {
   'overlay:settings': OverlaySettings;
   /** `wheel` names the wheel the gesture belongs to; missing means 'ping' (the site demo leaves it out). */
-  'wheel:open': Point & { wheel?: WheelKind };
+  'wheel:open': Point & { wheel?: WheelKind; scale?: number; silent?: boolean };
   'wheel:move': Point & { wheel?: WheelKind };
-  'wheel:release': Point & { wheel?: WheelKind };
+  'wheel:release': Point & { wheel?: WheelKind; silent?: boolean };
   'wheel:cancel': null;
   /**
    * `tag` marks a ping from another room member. `keep`: our own ping that stays until 'ping:unkeep' or our next one.

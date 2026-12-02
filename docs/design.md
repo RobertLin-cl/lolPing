@@ -204,6 +204,14 @@ the replacement windows. Runtime pause, settings key capture and saved settings 
 the tray host waits without input hooks; if a replacement renderer is not ready within 15 seconds, the host exits and
 releases input. The current wheel and pings are cleared during a display change.
 
+Local clicks, wheel placements and room marks use the shared `edgeCopies` geometry to draw pings and emotes across
+display edges. Copies are silent and scale to match the original in physical pixels. Placement reports carry the
+reference and local coordinates so neighbouring overlays can draw the missing part without sharing it again.
+Kept pings and emotes are retired only on displays outside the new mark, including its copies. Rust also copies wheels
+across shared edges, scaling their size and dead zone together. Copies follow hover and close on release, but only the
+original plays hover sounds, places the mark and reports it to the host. All custom emote URL imports, including
+relative imports in shared settings helpers, use the WebView2-compatible origin in the Rust frontend.
+
 `tools/run-desktop-pilot.ps1 -Runtime tauri -DisplaySmoke` uses simulated input and an isolated data directory. It checks
 real WebView creation, physical sizes, renderer readiness, retired-window cleanup and helper restart through synthetic
 size/scale changes, monitor removal, an empty layout and restoration. It also checks that paused state and settings survive.

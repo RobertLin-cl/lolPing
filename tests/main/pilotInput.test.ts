@@ -14,13 +14,26 @@ describe('PilotInput', () => {
     ]);
   });
 
-  it('keeps the wheel on its original display when dragging across a boundary', () => {
+  it('keeps placement on the original display and silently closes its copy after crossing a boundary', () => {
     const input = new PilotInput(displays);
     input.handle({ type: 'wheelOpen', x: -200, y: 100, wheel: 'ping' });
     expect(input.handle({ type: 'wheelRelease', x: 100, y: 200, wheel: 'ping' })).toEqual([
       { displayId: 1, channel: 'wheel:release', payload: { x: 1330, y: 100, wheel: 'ping' } },
+      { displayId: 0, channel: 'wheel:release', payload: { x: 100, y: 200, wheel: 'ping', silent: true } },
     ]);
     expect(input.handle({ type: 'wheelMove', x: 110, y: 200, wheel: 'ping' })).toEqual([]);
+  });
+
+  it.each(['ping', 'emote'] as const)('opens and moves the %s wheel across a mixed DPI seam', (wheel) => {
+    const input = new PilotInput(displays);
+    expect(input.handle({ type: 'wheelOpen', x: -20, y: 400, wheel })).toEqual([
+      { displayId: 1, channel: 'wheel:open', payload: { x: 1270, y: 200, wheel } },
+      { displayId: 0, channel: 'wheel:open', payload: { x: -20, y: 400, wheel, silent: true, scale: 2 } },
+    ]);
+    expect(input.handle({ type: 'wheelMove', x: 100, y: 500, wheel })).toEqual([
+      { displayId: 1, channel: 'wheel:move', payload: { x: 1330, y: 250, wheel } },
+      { displayId: 0, channel: 'wheel:move', payload: { x: 100, y: 500, wheel, silent: true } },
+    ]);
   });
 
   it('clears every display and forgets a gesture when paused', () => {

@@ -12,6 +12,13 @@ const message = { t: 'ping', peer: '0011223344556677', seq: 1, ts: 1000, ping: '
 const tag = { name: 'Friend', color: 0, rgb: null };
 
 describe('pilotRooms', () => {
+  it('completes room pings on a neighbouring display with one sound and the same name tag', () => {
+    expect(pilotRoomMessages({ message: { ...message, x: 0.999 }, tag }, displays, settings)).toMatchObject([
+      { displayId: 1, channel: 'ping:spawn', payload: { id: 'danger', tag } },
+      { displayId: 0, channel: 'ping:spawn', payload: { id: 'danger', tag, silent: true, scale: 2 } },
+    ]);
+  });
+
   it('maps fractional room coordinates to CSS pixels and falls back to the primary display', () => {
     expect(pilotRoomMessages({ message, tag }, displays, settings)).toEqual([
       { displayId: 1, channel: 'ping:spawn', payload: { id: 'danger', x: 320, y: 360, tag } },
