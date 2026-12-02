@@ -156,18 +156,15 @@ The Windows Rust release starts at v1.0.0. Its npm, Cargo and Tauri versions agr
 installer name and startup value retain their existing pilot names so earlier Rust installations keep working.
 Build and test the installer locally before publishing the installer and manifest together on the fork's GitHub Releases.
 Rust releases do not migrate Electron installations automatically; v0.6.7 remains the last Electron release.
-Rust releases may become GitHub Latest after attaching an Electron compatibility `latest.yml`. It reports version 0.6.7
-and preserves the original installer size and SHA-512; only its two file paths become `../v0.6.7/lolPing-Setup-0.6.7.exe`.
-The existing GitHub provider resolves them to the original fork release, including its blockmap. Electron v0.6.7 finds
-no update and does not download; older Windows versions can still fetch Electron v0.6.7. Rust ignores this file and uses
-its own manifest and installer. Switching runtimes still requires explicit manual installation.
+Starting with v1.0.2, Rust releases become GitHub Latest without Electron compatibility metadata. No `latest.yml` or
+Electron blockmap is required. Old Electron clients are no longer supported by the Rust release feed; switching
+runtimes still requires explicit manual installation.
 
-Download only `latest.yml` from the fork's v0.6.7 release and save that release's `gh release view --json tagName,assets`
-output as `release.json` next to it. Run `node tools/prepare-desktop-release.mjs <directory> <target-tag>` before publishing.
-It verifies the source metadata's GitHub SHA-256, keeps the legacy version, size and SHA-512, and exercises the actual
-electron-updater GitHub provider and NSIS updater without network or installer execution. It checks that v0.6.7 never
-downloads, even with automatic downloads enabled, and v0.6.6 resolves the original installer. The verified file is written
-to `<directory>/compat/latest.yml`. Upload it alongside the Rust artifacts and verify its digest before setting Latest.
+Run `node tools/prepare-desktop-release.mjs` after packaging and before publishing. It checks the package version and
+`desktop-pilot-v<version>` tag, Rust app identity, manifest size, installer filename, executable magic, size and SHA-256.
+It defaults to `out/desktop-pilot/package`; optional directory and target-tag arguments can override the inputs.
+Upload the verified installer and `desktop-pilot-update.json` together and verify their GitHub asset digests before
+setting Latest. The installed updater still checks both GitHub SHA-256 digests and the manifest before offering an update.
 
 Metadata requests use WinHTTP with TLS 1.2/1.3 and normal system certificate validation. Redirects are capped and checked
 against this fork's API/download paths and GitHub's `release-assets.githubusercontent.com` host; HTTPS downgrade,

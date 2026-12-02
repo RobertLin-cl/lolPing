@@ -109,6 +109,21 @@ mod tests {
         assert!(release(&json!({"draft":false,"prerelease":false,"tag_name":"v9.0.0","assets":[{"name":"lolPing-Setup-9.0.0.exe"}]}),"0.6.7",&Policy::default()).unwrap().is_none());
     }
     #[test]
+    fn offers_rust_102_to_existing_installs_without_electron_metadata() {
+        let tag = "desktop-pilot-v1.0.2";
+        let make = |name| json!({"name":name,"browser_download_url":format!("https://github.com/RobertLin-cl/lolPing/releases/download/{tag}/{name}"),"digest":format!("sha256:{}","a".repeat(64)),"size":123});
+        let value = json!({"draft":false,"prerelease":false,"tag_name":tag,"assets":[
+            make("lolPing-Desktop-Pilot-Setup-1.0.2-x64.exe"),make("desktop-pilot-update.json")
+        ]});
+        for current in ["1.0.0","1.0.1"] {
+            let update = release(&value,current,&Policy::default()).unwrap().unwrap();
+            assert_eq!(update.version,"1.0.2");
+        }
+        for current in ["1.0.2","1.0.3"] {
+            assert!(release(&value,current,&Policy::default()).unwrap().is_none());
+        }
+    }
+    #[test]
     fn limits_redirects_to_fork_downloads_and_the_same_isolated_test_origin() {
         let p = Policy::default(); assert!(p.allowed(API));
         for url in ["http://api.github.com/repos/RobertLin-cl/lolPing/releases/latest","https://github.com/darrenprx/lolPing/releases/latest",

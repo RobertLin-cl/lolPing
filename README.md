@@ -251,6 +251,9 @@ edits; the original assets stay read-only. Normal installed launches use the hel
 Updates use only this fork's compatible Rust release assets, with manifest, size and SHA-256 checks. Nothing installs
 until you click Update. Source/portable builds hide update controls. The Electron release workflow does not publish
 Rust artifacts; a maintainer must review and upload them separately. These local installers are unsigned.
+From v1.0.2, run `node tools/prepare-desktop-release.mjs` after packaging to check the Rust manifest and installer.
+Publish both files under `desktop-pilot-v<version>` and set the release as Latest. Electron compatibility metadata is
+no longer included; old Electron clients must switch to Rust manually.
 `node tools/test-desktop-update.mjs` tests installation, tamper/redirect rejection, verified upgrade, bundled launch and
 uninstall in an isolated workspace directory, without changing the real install or startup entries. Public delivery,
 SmartScreen, real login and a production upgrade still need manual checks.

@@ -284,6 +284,9 @@ WebView2 必须预先安装，安装程序不会自行下载；卸载保留个�
 安装版只使用程序同目录的输入辅助程序。更新只接受此 fork 的 Rust 专用资源，并核对清单、大小和 SHA-256，
 点击“更新”后才下载并安装；源码和便携版隐藏更新控件。现有 Electron 发布流程不会上传 Rust 资源，
 仍需维护者检查后手动发布；本机安装包尚未签名。
+从 v1.0.2 起，打包后运行 `node tools/prepare-desktop-release.mjs` 检查 Rust 更新清单和安装程序。
+将两个文件一起发布到 `desktop-pilot-v<version>` 并设为 Latest。不再附加 Electron 兼容信息；
+旧 Electron 用户需要手动切换到 Rust。
 `node tools/test-desktop-update.mjs` 在工作区隔离目录中检查安装、拒绝被修改的文件和越界重定向、校验后升级、
 安装版启动和卸载，不改真实安装或开机项目。公开发布、SmartScreen、实际登录和正式升级仍需人工检查。
 
