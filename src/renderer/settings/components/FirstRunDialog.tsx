@@ -1,12 +1,11 @@
 import {
-  Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
+  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
 } from '@fluentui/react-components';
 import {
   Bot24Regular, Checkmark24Regular, CursorClick24Regular, Dismiss24Regular, History24Regular, Keyboard24Regular,
 } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import { triggerLabel, type Settings } from '../../../shared/settings';
-import { editorRules } from '../../../shared/teammate/appRules';
 import { api } from '../api';
 import { useText } from '../text';
 import type { Update } from '../useAppState';
@@ -29,8 +28,6 @@ export function FirstRunDialog({ settings: s, update, onClose }: { settings: Set
   const [screenAccess, setScreenAccess] = useState<boolean | null>(null);
   // Once the screen step is in, it stays: granting access while on it must not drop the step from under the user.
   const [needScreen, setNeedScreen] = useState(false);
-  const [editors, setEditors] = useState<string[]>([]);
-  const [sendEditors, setSendEditors] = useState(true);
   /** Profiles added here start open. */
   const [added, setAdded] = useState<string[]>([]);
 
@@ -41,7 +38,6 @@ export function FirstRunDialog({ settings: s, update, onClose }: { settings: Set
       if (st.screenAccess === false) setNeedScreen(true);
     });
     load();
-    void api.getTeammateEditors().then(setEditors);
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
   }, []);
@@ -49,19 +45,12 @@ export function FirstRunDialog({ settings: s, update, onClose }: { settings: Set
   const steps = firstRunSteps(api.platform, needScreen ? false : screenAccess);
   const index = Math.max(0, steps.indexOf(step));
   const last = index === steps.length - 1;
-  const agent = [...added].reverse().find((id) => mate.profiles.some((p) => p.id === id && p.kind === 'agent')) ?? null;
   const askKey = mate.askTrigger === 'same' ? s.trigger : mate.askTrigger;
   const askLabel = triggerLabel(askKey, t.lang, api.platform);
   const how = wordsHow(mate, askKey);
 
   const finish = onClose;
   const next = () => {
-    if (step === 'profile' && agent !== null && sendEditors) {
-      void changes.change((latest) => {
-        const r = editorRules(editors, latest.rules, agent);
-        return r.kind === 'added' ? { rules: r.rules } : null;
-      });
-    }
     const to = steps[index + 1];
     if (to) setStep(to);
     else finish();
@@ -104,11 +93,6 @@ export function FirstRunDialog({ settings: s, update, onClose }: { settings: Set
                   </div>
                 </div>
                 <ProfileCards mate={mate} patch={patch} open={(id) => added.includes(id)} />
-                {agent !== null && editors.length > 0 ? (
-                  <Checkbox checked={sendEditors} onChange={(_, d) => setSendEditors(d.checked === true)}
-                    label={f.editors(mate.profiles.find((p) => p.id === agent)?.name ?? '',
-                      t.teammate.intent.omw.label, t.teammate.intent.danger.label)} />
-                ) : null}
               </>
             ) : null}
             {step === 'screen' ? (

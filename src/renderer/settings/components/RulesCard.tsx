@@ -2,7 +2,7 @@ import { Button, Combobox, Dropdown, Option } from '@fluentui/react-components';
 import { AppsListDetail24Regular, ArrowDown16Regular, ArrowUp16Regular } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import { ALL_PINGS, isPingId } from '../../../shared/pings';
-import { addRule, editorRules, moveRule } from '../../../shared/teammate/appRules';
+import { addRule, moveRule } from '../../../shared/teammate/appRules';
 import type { AppRule, TeammateSettings } from '../../../shared/teammate/settings';
 import { api } from '../api';
 import { useText } from '../text';
@@ -91,41 +91,22 @@ function RuleRow({ rule, index, count, profiles, suggestions, change, move, remo
   );
 }
 
-/** Which profile answers an ask from which app, first match wins; and a shortcut for the editors on this computer. */
+/** Which profile answers an ask from which app, first match wins. */
 export function RulesCard({ s, patch }: { s: TeammateSettings; patch(p: Partial<TeammateSettings>): void }) {
   const t = useText();
   const m = t.teammate.settings;
   const [recent, setRecent] = useState<string[]>([]);
-  const [editors, setEditors] = useState<string[]>([]);
   const [draft, setDraft] = useState('');
-  const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     const load = () => void api.getTeammateRecentApps().then(setRecent);
     load();
-    void api.getTeammateEditors().then(setEditors);
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
   }, []);
-  const suggestions = uniqueApps(recent, editors);
-  const agent = s.profiles.find((p) => p.kind === 'agent')?.id ?? null;
+  const suggestions = uniqueApps(recent);
   const fallback = s.defaultProfile ?? s.profiles[0]?.id ?? null;
   const setRules = (rules: AppRule[]) => {
-    setNote(null);
     patch({ rules });
-  };
-
-  const suggest = async () => {
-    // Read again: the editors may have been installed since this page opened.
-    const found = await api.getTeammateEditors();
-    setEditors(found);
-    const r = editorRules(found, s.rules, agent);
-    if (r.kind === 'added') {
-      patch({ rules: r.rules });
-      setNote(m.ruleSuggestAdded(r.added));
-    } else {
-      setNote(r.kind === 'noAgent' ? m.ruleSuggestNoAgent
-        : r.kind === 'noEditors' ? m.ruleSuggestNoEditors : m.ruleSuggestExists);
-    }
   };
 
   return (
@@ -151,9 +132,7 @@ export function RulesCard({ s, patch }: { s: TeammateSettings; patch(p: Partial<
               setRules(addRule(s.rules, draft, fallback));
               setDraft('');
             }}>{m.ruleAdd}</Button>
-            <Button onClick={() => void suggest()}>{m.ruleSuggest}</Button>
           </div>
-          {note ? <span className="desc" role="status">{note}</span> : null}
         </div>
       </div>
     </ExpanderRow>

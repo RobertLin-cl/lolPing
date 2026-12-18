@@ -357,22 +357,3 @@ export function firstTurn(ctx: AskContext): Turn {
   }
   return { role: 'user', parts };
 }
-
-/**
- * The ask for an agent as Markdown: the system rules, then the context; images named by file (overview.jpg,
- * zoom-1.jpg), which sit next to it in the ask's folder.
- */
-export function agentAsk(ctx: AskContext, images: { overview: string; zooms: string[] }): string {
-  const { overview } = ctx.shot;
-  const screen = [
-    `The overview image is ${images.overview}, ${overview.w} x ${overview.h} pixels.`,
-    ...spotLines(ctx.spots),
-    ...images.zooms.map((z, i) => `${z} is a sharper crop of the part of the window around ${spotNumber(i)}.`),
-  ];
-  // A resumed session remembers the thread; any other gets the earlier answers, as text.
-  const earlier = ctx.thread && ctx.thread.entries.length > 0
-    ? ['', '## Earlier in this thread, newest first', '',
-      ...threadParts(ctx.thread).flatMap((p) => ('text' in p ? [p.text] : []))]
-    : [];
-  return ['# lolPing ask', '', systemPrompt(ctx), '', '## The ask', '', askText(ctx, screen), ...earlier, ''].join('\n');
-}

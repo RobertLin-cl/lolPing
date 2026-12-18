@@ -1,46 +1,38 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { strings, type Lang } from '../../shared/i18n';
 import type { PingTag } from '../../shared/ipc';
-import type { Platform } from '../../shared/platform';
-import { sanitizeName } from '../../shared/roomProtocol';
 import type { Settings } from '../../shared/settings';
-import { AGENT_PRESETS, agentPrompt, presetForClient, type AgentRunSpec } from '../../shared/teammate/agents';
 import { AskMachine, type AskFailure, type Spot } from '../../shared/teammate/askMachine';
-import type { BridgeContent } from '../../shared/teammate/bridgeProtocol';
 import type { SystemTextLayer } from '../../shared/teammate/contextProtocol';
 import { overviewToPhysical, physicalToOverview, receiptPoint, type Rect, type Shot } from '../../shared/teammate/coords';
 import type { FormField } from '../../shared/teammate/doRules';
-import { editorFolder } from '../../shared/teammate/editorFolder';
 import { frameSpots } from '../../shared/teammate/framing';
-import { isSessionId, type ThreadRecord } from '../../shared/teammate/history';
+import { type ThreadRecord } from '../../shared/teammate/history';
 import { intentFor } from '../../shared/teammate/intents';
 import { bubbleMs, lineFromMarkdown, splitLine } from '../../shared/teammate/line';
 import { resolveTarget, type Mark } from '../../shared/teammate/marks';
 import { needsKey } from '../../shared/teammate/providers';
 import { route, type RouteReason } from '../../shared/teammate/router';
 import {
-  TAG_NAME_MAX, isBuiltin, type AgentProfile, type BuiltinProfile, type Profile, type TeammateSettings,
+  type BuiltinProfile, type Profile, type TeammateSettings,
 } from '../../shared/teammate/settings';
 import { threadAction } from '../../shared/teammate/threads';
 import {
-  CONSENT_TOOL, applyLimits, parseConsent, parseToolCall, toolDefs, visitorToolDefs, type ActionCall, type Target,
+  applyLimits, parseToolCall, toolDefs, type ActionCall, type Target,
   type ToolCall, type ToolDef,
 } from '../../shared/teammate/tools';
 import type { BubbleState, CardState, MateAction, MateView, PutState } from '../../shared/teammateIpc';
-import type { BridgeHandler } from '../mcp/bridgeServer';
 import type { OverlayManager } from '../overlayManager';
-import { RateLimiter } from '../rateLimiter';
 import type { ActionRunner, RunInfo } from './actions';
-import { AgentStartError, type AgentRun, type AgentRunner } from './agents/runner';
 import { ContextError, type Capture, type ContextClient } from './contextClient';
 import type { Doc } from './files';
 import { FILE_READ_LIMIT, gather, readFileTool, type GatherDeps, type Gathered, type UsedItem } from './gather';
 import type { HistoryStore } from './historyStore';
 import type { MateWindows } from './mateWindows';
-import { agentAsk, aimsExactly, canLook, firstTurn, systemPrompt, type AskContext } from './prompt';
+import { aimsExactly, canLook, firstTurn, systemPrompt, type AskContext } from './prompt';
 import {
   ProviderError, type Part, type ProviderAdapter, type RawCall, type StreamHandlers, type Turn,
 } from './providers/types';
@@ -51,8 +43,6 @@ type Timer = ReturnType<typeof setTimeout>;
 
 export interface AskDeps {
   settings: () => Settings;
-  /** False while lolPing is paused or the teammate is going down: agents' unprompted calls draw nothing then. */
-  enabled: () => boolean;
   lang: () => Lang;
   secrets: Pick<SecretStore, 'key' | 'instructions' | 'available'>;
   context: Pick<ContextClient, 'capture' | 'foreground' | 'read'>;
@@ -75,7 +65,7 @@ export interface AskDeps {
   now: () => number;
   usage: (u: { input: number; output: number }) => void;
   /** Carries out the copy, event, paste, fill and open calls; without it they are dropped. */
-  actions?: Pick<ActionRunner, 'take' | 'cancel' | 'described' | 'put' | 'askAgent'> & Pick<EventEmitter, 'on'>;
+  actions?: Pick<ActionRunner, 'take' | 'cancel' | 'described' | 'put'> & Pick<EventEmitter, 'on'>;
   /** The cursor in physical px: a reply in a thread opened from History asks there (no cursor: it does nothing). */
   cursor?: () => Point;
   /** Hears the foreground app of each ask, which the rules card offers as app names. */
@@ -83,22 +73,10 @@ export interface AskDeps {
   /** Makes, reads, writes and deletes an ask's capture folder; the file system by default. */
   files?: {
     read(path: string): Promise<Buffer>;
-    write(path: string, text: string): Promise<void>;
-    makeDir(path: string): Promise<void>;
+      makeDir(path: string): Promise<void>;
     removeDir(path: string): Promise<void>;
   };
-  /** Runs agent profiles; without it an agent ask fails as when lolPing's end of the bridge couldn't open. */
-  agents?: {
-    runner: Pick<AgentRunner, 'start'>;
-    /** How the agent starts the bridge for ask token `ask`; null while lolPing's end of it isn't listening. */
-    bridge: { command(ask: string): AgentRunSpec['bridge'] | null };
-    /** lolPing's environment with the user's PATH, for the agent. */
-    env: () => Promise<NodeJS.ProcessEnv>;
-    /** Where an agent runs when its editor folder list is empty. */
-    home: () => string;
-    /** For the editor's window title, whose separator differs on macOS. */
-    platform: Platform;
-  };
+
 }
 
 /** Spec §7.1, §9.5: tool rounds per answer, the gap between a set of pings, and "the same spot". */
@@ -117,32 +95,12 @@ const DONE: Part[] = [{ text: 'Done.' }];
 /** A paste, fill, event or open waits for the user's consent or the form preview: not done yet. */
 const ASKED: Part[] = [{ text: 'Asked the user; it happens if they agree.' }];
 const NOT_AVAILABLE: Part[] = [{ text: 'Not available.' }];
-/** What Claude Code is told when the user said no, or the card timed out, or the ask ended. */
-const DECLINED = 'The user declined in lolPing.';
-const INVALID_CONSENT = 'Refused: the permission request was not valid.';
 const INVALID: Part[] = [{ text: 'Ignored: the arguments were not valid.' }];
 const OVER_LIMIT: Part[] = [{
   text: 'Ignored: an answer has at most 6 pings, 1 emote, 1 paste, 1 fill, 1 event and 3 opens.',
 }];
 const ANSWER_NUDGE = 'Every ask ends with `say` (the one-line answer) and `answer` (the full answer in Markdown). '
   + 'Call both in the same round as your pings.';
-/** Results that tell an agent its call did nothing. */
-const REFUSED = new Set<Part[]>([NOT_AVAILABLE, INVALID, OVER_LIMIT]);
-const ASK_OVER: BridgeContent[] = [{ text: 'That ask is over.' }];
-const AGENTS_OFF: BridgeContent[] = [{
-  text: 'The user hasn\'t let agents ping them. They can turn on Let agents ping me in lolPing\'s Teammate settings.',
-}];
-const PAUSED: BridgeContent[] = [{ text: 'lolPing is paused.' }];
-const BUSY: BridgeContent[] = [{ text: 'lolPing is busy; try again in a moment.' }];
-const TOO_MANY: BridgeContent[] = [{ text: 'Too many pings.' }];
-/** Unprompted calls a second from one client, and from all of them (under this key). */
-const VISITOR_RATE = 5;
-const VISITOR_RATE_ALL = 10;
-const ALL_VISITORS = '*';
-/** An agent's error goes on the line cut to this many characters. */
-const AGENT_ERROR_MAX = 200;
-const ASK_SECRET_BYTES = 16;
-
 interface Run {
   machine: AskMachine;
   abort: AbortController;
@@ -164,17 +122,6 @@ interface Run {
   profile: Profile | null;
   /** Why the profile was chosen, in words, for the card footer. */
   route: string;
-  /** An agent's ask: the token its bridge calls carry and the tools it is offered. */
-  agent: { token: string; tools: ToolDef[] } | null;
-  /** An agent's unprompted call, which isn't an ask: where its marks go (physical px). */
-  visitor: { point: Point } | null;
-  /** The folder the agent ran in, as the card footer names it, and its path; null for a built-in profile. */
-  folder: string;
-  cwd: string | null;
-  /** The agent session this answer came from, kept with the thread so the next ask in it resumes it. */
-  session: NonNullable<ThreadRecord['agent']> | null;
-  /** The agent answering, while it runs: finish() reads its session when the answer is kept before it exits. */
-  agentRun: AgentRun | null;
   shot: Shot | null;
   app: string;
   title: string;
@@ -229,7 +176,7 @@ interface ReadAt {
   dir: string;
 }
 
-/** The window in front and where the ask goes: a built-in profile with its key (null: none), or an agent. */
+/** The window in front and where the ask goes: a built-in profile with its key (null: none). */
 interface Front {
   app: string;
   title: string;
@@ -310,58 +257,12 @@ const toolsFor = (run: Run, ctx: AskContext): ToolDef[] => toolDefs({
   kind: run.intent.def.kind, form: (ctx.fields?.length ?? 0) > 0, selection: (ctx.system?.selection ?? '') !== '',
 });
 
-/** Whether the preset's permission prompts come to lolPing's `consent` tool (Claude Code only). */
-const asksConsent = (profile: AgentProfile): boolean => (
-  profile.preset !== 'custom' && AGENT_PRESETS[profile.preset].consent
-);
-
-/** An agent's answer is what it drew, whatever its exit code says. */
-const drew = (run: Run): boolean => run.line !== '' || run.markdown.length > 0 || run.marks.length > 0;
-
-/** A path's last part, whichever separator it uses: a profile's folders may be written either way. */
-const baseName = (p: string): string => p.split(/[\\/]/).filter((s) => s !== '').pop() ?? p;
-
-/** Where an agent runs, and how the card footer names it. */
-function agentFolder(
-  profile: AgentProfile, ask: { app: string; title: string }, agents: NonNullable<AskDeps['agents']>, lang: Lang,
-): { path: string; label: string } {
-  const words = strings(lang).teammate.ask;
-  if (profile.folder.kind === 'fixed') {
-    return { path: profile.folder.path, label: words.folder(baseName(profile.folder.path)) };
-  }
-  const picked = editorFolder(profile.folder.folders, ask, agents.platform);
-  if (!picked) return { path: agents.home(), label: words.folderHome };
-  const name = baseName(picked.path);
-  return { path: picked.path, label: picked.matched ? words.folder(name) : words.folderFirst(name) };
-}
-
-const bridgeContent = (p: Part): BridgeContent => ('text' in p
-  ? { text: p.text }
-  : { image: { mime: p.image.mime, data: p.image.data.toString('base64') } });
-
-/**
- * lolPing's end of the bridge: an agent started for an ask lists and calls that ask's tools, and any other client is
- * an agent pinging the user unprompted. A connection's hello isn't a receipt, since dsh opens a probe connection first.
- */
-export function bridgeHandler(
-  c: Pick<AskController, 'agentTools' | 'agentCall' | 'visitorTools' | 'visitorCall'>,
-): BridgeHandler {
-  return {
-    hello: () => undefined,
-    list: (s) => (s.ask === null ? c.visitorTools() : c.agentTools(s.ask) ?? []),
-    call: async (s, name, args) => (s.ask === null
-      ? c.visitorCall(s.client, name, args)
-      : c.agentCall(s.ask, name, args)),
-  };
-}
-
 /** The routing reason as the card footer words it. */
 function routeLabel(reason: RouteReason, t: TeammateSettings, lang: Lang): string {
   const words = strings(lang).teammate.ask.route;
   switch (reason.kind) {
     case 'rule': return words.rule(t.rules[reason.index]?.app ?? '');
     case 'deep': return words.deep;
-    case 'doIt': return words.doIt;
     case 'default': return words.default;
   }
 }
@@ -405,17 +306,14 @@ export class AskController extends EventEmitter {
   private hiddenForPut: Run | null = null;
   /** A consent card or form preview waits for the user: the bubble under it keeps its line and button till it goes. */
   private asking = false;
-  private readonly visitorRate: RateLimiter;
   /** The screen read for the spots held so far; the ask on them takes it over. */
   private prepared: Reading | null = null;
 
   constructor(private readonly deps: AskDeps) {
     super();
-    this.visitorRate = new RateLimiter(deps.now);
     this.files = deps.files ?? {
       read: (p) => readFile(p),
-      write: (p, text) => writeFile(p, text, 'utf8'),
-      makeDir: async (p) => {
+        makeDir: async (p) => {
         await mkdir(p, { recursive: true });
       },
       removeDir: (p) => rm(p, { recursive: true, force: true }),
@@ -434,8 +332,7 @@ export class AskController extends EventEmitter {
     const spot = spots.at(-1);
     if (!spot) return;
     const reading = this.adopt(spots);
-    // An agent's unprompted marks aren't the teammate's: asking on one doesn't continue a thread.
-    const prev = this.shown?.visitor ? null : this.shown;
+    const prev = this.shown;
     const settings = this.deps.settings();
     const t = settings.teammate;
     const lang = this.deps.lang();
@@ -465,7 +362,7 @@ export class AskController extends EventEmitter {
       display, receipt: display ? receiptPoint(spot.phys, display.rect) : spot.phys,
       intent, words: words?.text ?? null, thread, autoCard: intent.def.autoCard || samePush, lang,
       tag: { name: t.tagName, color: t.tagColor, rgb: t.tagColorCustom }, emotes: t.emotes,
-      profile: null, route: '', agent: null, visitor: null, folder: '', cwd: null, session: null, agentRun: null,
+      profile: null, route: '',
       shot: null, app: '', title: '', window: '', thumb: '', text: '', line: '', said: '',
       rest: '', markdown: [], tokens: null,
       calls: [], early: [], pings: 0, marks: [], dir: reading?.dir ?? join(this.deps.tempDir(), machine.id), reading,
@@ -499,7 +396,7 @@ export class AskController extends EventEmitter {
     this.prepared = reading;
     // An ask that fails before its capture (no profile or key, no display) doesn't capture ahead either.
     reading.front.then((f) => {
-      const goes = f?.profile && (!isBuiltin(f.profile) || f.key !== null) && display;
+      const goes = f?.profile && f.key !== null && display;
       return goes ? reading.scene() : null;
     }).catch(() => undefined);
   }
@@ -572,12 +469,11 @@ export class AskController extends EventEmitter {
         this.hideCard();
         this.viewed = null;
         break;
-      // An agent's card has neither: they would ask the user's own teammate about the agent's answer.
       case 'reply':
-        if (run && !run.visitor) this.ask([{ ...run.spot, intent: 'generic' }], { text: a.text, newThread: false });
+        if (run) this.ask([{ ...run.spot, intent: 'generic' }], { text: a.text, newThread: false });
         break;
       case 'deep':
-        if (run && !run.visitor) this.ask([{ ...run.spot, intent: 'allin' }]);
+        if (run) this.ask([{ ...run.spot, intent: 'allin' }]);
         break;
       case 'put':
         // The click is the consent; the runner checks it belongs to the action it has for this ask.
@@ -640,88 +536,6 @@ export class AskController extends EventEmitter {
     this.watchGone();
   }
 
-  /**
-   * The bridge's tools/list for the agent of ask token `ask`; null when no such ask is running. The first one is the
-   * receipt (spec §16): a connection alone isn't, since dsh opens a probe first.
-   */
-  agentTools(ask: string): ToolDef[] | null {
-    const run = this.agentRun(ask);
-    if (!run?.agent) return null;
-    this.received(run);
-    return run.agent.tools;
-  }
-
-  /** One tool call from the agent of ask token `ask`, drawn as a model's would be; an image comes back as base64. */
-  async agentCall(ask: string, name: string, args: unknown): Promise<{ content: BridgeContent[]; isError: boolean }> {
-    const run = this.agentRun(ask);
-    const agent = run?.agent;
-    if (!run || !agent) return { content: ASK_OVER, isError: true };
-    if (name === 'consent') return this.agentConsent(run, args);
-    this.received(run); // an agent that calls without listing has the tools all the same
-    run.machine.answering();
-    const offered = new Set(agent.tools.map((d) => d.name));
-    // One look per ask, as for a model; taken away before it runs, so two at once can't both look.
-    if (name === 'look') agent.tools = agent.tools.filter((d) => d.name !== 'look');
-    const raw: RawCall = { id: 'agent', name, args: JSON.stringify(args ?? {}) };
-    const step = await this.play(run, [raw], offered, false);
-    const content = step.results[0]?.content ?? DONE;
-    return { content: content.map(bridgeContent), isError: REFUSED.has(content) };
-  }
-
-  /**
-   * Claude Code's permission prompt, asked of the user on a consent card. The reply is the text Claude Code reads
-   * (spec §16), and a decline is an answer, not an error.
-   */
-  private async agentConsent(run: Run, args: unknown): Promise<{ content: BridgeContent[]; isError: boolean }> {
-    if (!run.profile || run.profile.kind !== 'agent' || !asksConsent(run.profile)) {
-      return { content: NOT_AVAILABLE.map(bridgeContent), isError: true };
-    }
-    this.received(run);
-    const req = parseConsent(args);
-    const actions = this.deps.actions;
-    const answer = req && actions ? await actions.askAgent(this.runInfo(run), req, run.abort.signal) : 'deny';
-    const reply = answer === 'allow' && req
-      ? { behavior: 'allow', updatedInput: req.input }
-      : { behavior: 'deny', message: req ? DECLINED : INVALID_CONSENT };
-    return { content: [{ text: JSON.stringify(reply) }], isError: false };
-  }
-
-  /** What an agent may call without an ask, when the user lets agents ping them. */
-  visitorTools(): ToolDef[] {
-    return visitorToolDefs(this.deps.settings().teammate.emotes);
-  }
-
-  /**
-   * An unprompted call from an agent the user runs elsewhere (no ask token): drawn at the cursor like the teammate's
-   * marks, with the agent's name tag. Nothing of it goes into history or a thread.
-   */
-  async visitorCall(
-    client: { name: string }, name: string, args: unknown,
-  ): Promise<{ content: BridgeContent[]; isError: boolean }> {
-    if (!this.deps.enabled()) return { content: PAUSED, isError: true };
-    if (!this.deps.settings().teammate.agentsCanPing) return { content: AGENTS_OFF, isError: true };
-    if (this.busy()) return { content: BUSY, isError: true };
-    if (!this.visitorRate.allow(client.name, VISITOR_RATE) || !this.visitorRate.allow(ALL_VISITORS, VISITOR_RATE_ALL)) {
-      return { content: TOO_MANY, isError: true };
-    }
-    const cursor = this.deps.cursor?.();
-    const display = cursor ? this.deps.overlay.displayAt(cursor) : null;
-    if (!cursor || !display) return { content: NOT_AVAILABLE.map(bridgeContent), isError: true };
-    const run = this.visitorRun(client.name, cursor, display);
-    // lolPing picks the place; a position the agent sends anyway is ignored (the parser wants one).
-    const given = typeof args === 'object' && args !== null && !Array.isArray(args) ? { ...args, x: 0, y: 0 } : args;
-    const raw: RawCall = { id: 'visitor', name, args: JSON.stringify(given ?? {}) };
-    const step = await this.play(run, [raw], new Set(this.visitorTools().map((d) => d.name)), false);
-    const content = step.results[0]?.content ?? DONE;
-    const refused = REFUSED.has(content);
-    if (!refused) {
-      this.shown = run;
-      this.answeredAt = this.deps.now();
-      this.scheduleFade();
-    }
-    return { content: content.map(bridgeContent), isError: refused };
-  }
-
   /** A thread opened from History has no spot of its own: its reply asks at the cursor. */
   private askFromViewed(a: Extract<MateAction, { t: 'reply' | 'deep' }>): void {
     const phys = this.deps.cursor?.();
@@ -730,48 +544,6 @@ export class AskController extends EventEmitter {
     if (a.t === 'deep') return this.ask([{ intent: 'allin', phys, displayId: display.id }]);
     this.thread = this.viewed;
     this.ask([{ intent: 'generic', phys, displayId: display.id }], { text: a.text, newThread: false });
-  }
-
-  /**
-   * An ask runs, a consent card waits, or the user's own answer or History card is on screen: an agent waits. A put
-   * button counts only with its answer up, or hidden for a paste that brings it back if it doesn't land.
-   */
-  private busy(): boolean {
-    const own = this.shown !== null && !this.shown.visitor;
-    const mine = own && (this.bubbleShown || this.cardShown);
-    const pasting = own && this.put !== null && this.hiddenForPut === this.shown;
-    return this.run !== null || this.asking || mine || pasting || this.viewed !== null;
-  }
-
-  /** The profile of the agent's preset wins its name and colour; any other client is named as it names itself. */
-  private visitorTag(client: string): PingTag {
-    const t = this.deps.settings().teammate;
-    const preset = presetForClient(client);
-    const profile = preset ? t.profiles.find((p) => p.kind === 'agent' && p.preset === preset) : undefined;
-    if (profile) {
-      return { name: profile.name.slice(0, TAG_NAME_MAX), color: profile.tagColor, rgb: profile.tagColorCustom };
-    }
-    const name = preset ? AGENT_PRESETS[preset].name : client;
-    return { name: sanitizeName(name.slice(0, 256), 'Agent', TAG_NAME_MAX), color: t.tagColor, rgb: t.tagColorCustom };
-  }
-
-  /** A run to draw one unprompted call with. It never counts as running: its bubble goes with its time. */
-  private visitorRun(client: string, cursor: Point, display: { id: number; rect: Rect }): Run {
-    const t = this.deps.settings().teammate;
-    const lang = this.deps.lang();
-    const point = receiptPoint(cursor, display.rect);
-    const spot: Spot = { intent: 'generic', phys: cursor, displayId: display.id };
-    return {
-      machine: new AskMachine(this.deps.now, { receiveMs: RECEIVE_MS, totalMs: TOTAL_MS }),
-      abort: new AbortController(), deadlines: [], ended: true,
-      spots: [spot], spot, receipt: point, display,
-      intent: intentFor(t, 'generic', lang), words: null, thread: null, autoCard: true, lang,
-      tag: this.visitorTag(client), emotes: t.emotes, profile: null, route: '', agent: null, visitor: { point },
-      folder: '', cwd: null, session: null, agentRun: null, shot: null, app: '', title: '', window: '', thumb: '',
-      text: '', line: '', said: '', rest: '', markdown: [], tokens: null, calls: [], early: [], pings: 0, marks: [],
-      dir: '', reading: null, screenMarks: [], doc: null, used: [], skipped: false, fileRead: 0, system: null, fields: [],
-      box: null, info: null, stale: false, bubbleBack: false,
-    };
   }
 
   private alive(run: Run): boolean {
@@ -802,8 +574,7 @@ export class AskController extends EventEmitter {
     run.app = front.app;
     run.title = front.title;
     run.window = front.window;
-    if (front.profile && !isBuiltin(front.profile)) return this.askAgent(run, front.profile, front.route, reading);
-    const profile = front.profile && isBuiltin(front.profile) ? front.profile : null;
+    const profile = front.profile;
     const { key } = front;
     if (!profile || key === null) return this.fail(run, 'noProfile');
     if (!run.display) return this.fail(run, 'capture');
@@ -882,7 +653,7 @@ export class AskController extends EventEmitter {
       deps.seenApp?.(fg.app);
       const t = deps.settings().teammate;
       const routed = route(t, { intent: at.spot.intent, deep: at.intent.def.deep, app: fg.app, title: fg.title });
-      const builtin = routed && isBuiltin(routed.profile) ? routed.profile : null;
+      const builtin = routed?.profile ?? null;
       const stored = builtin && deps.secrets.available() ? deps.secrets.key(builtin.id) : null;
       return {
         app: fg.app, title: fg.title,
@@ -951,103 +722,6 @@ export class AskController extends EventEmitter {
       instructions: deps.secrets.instructions(), emotes: run.emotes, marks: layers.marks, system: layers.system,
       file: layers.file, fields: layers.fields,
     };
-  }
-
-  /**
-   * An agent answers the ask: it runs headless with the ask written into the ask's folder, and draws through lolPing's
-   * bridge, which calls agentTools and agentCall. Its exit ends the ask.
-   */
-  private async askAgent(run: Run, profile: AgentProfile, routeText: string, reading: Reading): Promise<void> {
-    const { agents } = this.deps;
-    const words = strings(run.lang).teammate.ask;
-    run.profile = profile;
-    run.route = routeText;
-    // The profile's own time limit replaces the built-in client's.
-    for (const d of run.deadlines) clearTimeout(d);
-    run.deadlines = [];
-    // An agent that answered and works on (editing files, or a child holding its output open) keeps its answer:
-    // finish() stops it, as fail() would.
-    this.deadline(run, profile.timeoutS * 1000, () => {
-      if (!drew(run)) return this.fail(run, 'timeout');
-      this.finish(run).catch((err: unknown) => console.warn('[teammate] ask failed:', err));
-    });
-    const token = `${run.machine.id}.${randomBytes(ASK_SECRET_BYTES).toString('hex')}`;
-    const bridge = agents?.bridge.command(token) ?? null;
-    if (!agents || !bridge) return this.fail(run, 'agentStart', words.agent.noBridge);
-    if (!run.display) return this.fail(run, 'capture');
-    run.machine.startGathering();
-
-    const scene = await reading.scene();
-    if (!scene || !this.alive(run)) return;
-    const ctx = this.useScene(run, scene);
-    const { cap } = scene;
-    // dsh resumes a session only in the folder it was recorded in.
-    const resume = run.thread?.agent?.profileId === profile.id ? run.thread.agent : null;
-    const folder = agentFolder(profile, { app: run.app, title: run.title }, agents, run.lang);
-    const cwd = resume?.cwd ?? folder.path;
-    run.cwd = cwd;
-    run.folder = resume ? words.folder(baseName(resume.cwd)) : folder.label;
-    const images = { overview: baseName(cap.overviewPath), zooms: cap.zooms.map((z) => baseName(z.path)) };
-    await this.files.write(join(run.dir, 'ask.md'), agentAsk(ctx, images));
-    await this.files.write(join(run.dir, 'ask.json'), JSON.stringify({
-      intent: run.intent.def.id, words: run.words, app: run.app, title: run.title, spots: ctx.spots,
-      file: ctx.file?.doc.name ?? null, selection: ctx.system?.selection ?? '',
-    }));
-    if (!this.alive(run)) return;
-    run.agent = { token, tools: [...toolsFor(run, ctx), ...(asksConsent(profile) ? [CONSENT_TOOL] : [])] };
-    const spec: AgentRunSpec = {
-      prompt: agentPrompt(run.dir), askDir: run.dir, bridge, resume: resume?.session ?? null,
-      // dsh reads its patch as YAML; every other preset that takes a file reads JSON.
-      mcpConfigPath: join(run.dir, profile.preset === 'dsh' ? 'mcp.yml' : 'mcp.json'),
-    };
-    run.machine.sent();
-
-    let agentRun: AgentRun;
-    try {
-      const env = await agents.env();
-      if (!this.alive(run)) return;
-      agentRun = await agents.runner.start(profile, spec, cwd, env);
-    } catch (err) {
-      if (!(err instanceof AgentStartError) || !this.alive(run)) throw err;
-      const { command } = profile;
-      const line = err.kind === 'notFound' ? words.agent.notFound(command)
-        : err.kind === 'noFolder' ? words.agent.noFolder(baseName(cwd)) : words.agent.noStart(command);
-      return this.fail(run, 'agentStart', line);
-    }
-    // A cancel, a new ask, Stop, a deadline or a failure ends the agent and everything it started.
-    if (!this.alive(run)) return agentRun.kill();
-    run.agentRun = agentRun;
-    run.abort.signal.addEventListener('abort', () => agentRun.kill(), { once: true });
-    const name = profile.preset === 'custom' ? profile.name : AGENT_PRESETS[profile.preset].name;
-    // Spec §16: an agent lists the tools about 2 s after it starts. One with its own MCP settings may lack lolPing.
-    this.deadline(run, RECEIVE_MS, () => {
-      if (run.machine.phase !== 'sent') return;
-      const preset = profile.preset === 'custom' ? null : AGENT_PRESETS[profile.preset];
-      const where = preset?.mcp === 'user' ? words.agent.addLolPing(preset.userConfig ?? null) : '';
-      this.fail(run, 'notReceived', words.agent.notConnected(name) + where);
-    });
-
-    const result = await agentRun.done;
-    if (!this.alive(run)) return;
-    if (!drew(run)) {
-      const error = result.error?.trim() ?? '';
-      return this.fail(run, 'agent', error
-        ? words.agent.error(name, error.slice(0, AGENT_ERROR_MAX)) : words.agent.stopped(name));
-    }
-    this.keepSession(run, result.session);
-    await this.finish(run);
-  }
-
-  /** The agent's session, for the thread to resume; the first one kept stays (the exit's, else the latest printed). */
-  private keepSession(run: Run, session: string | null): void {
-    if (run.session || !isSessionId(session) || run.profile?.kind !== 'agent' || run.cwd === null) return;
-    run.session = { profileId: run.profile.id, session, cwd: run.cwd };
-  }
-
-  /** The running ask an agent's bridge names by its token, if it is still going. */
-  private agentRun(ask: string): Run | null {
-    const run = this.run;
-    return run && this.alive(run) && run.agent?.token === ask ? run : null;
   }
 
   private handlers(run: Run): StreamHandlers {
@@ -1214,12 +888,12 @@ export class AskController extends EventEmitter {
   private runInfo(run: Run): RunInfo {
     const focus = run.system?.focus ?? null;
     run.info ??= {
-      id: run.machine.id, profileId: run.profile?.id ?? '', profileName: run.profile?.name ?? '', tag: run.tag,
+      id: run.machine.id, profileId: run.profile?.id ?? '', tag: run.tag,
       app: run.app, window: run.window, lang: run.lang, spot: run.spot.phys,
       at: this.deps.overlay.toDip(run.spot.phys) ?? this.deps.overlay.primaryDip(),
       box: run.box,
       focus: focus ? { kind: focus.kind, label: focus.label, value: focus.value, secure: focus.secure } : null,
-      selection: run.system?.selection ?? '', fields: run.fields, cwd: run.cwd,
+      selection: run.system?.selection ?? '', fields: run.fields,
     };
     return run.info;
   }
@@ -1245,7 +919,6 @@ export class AskController extends EventEmitter {
   }
 
   private target(run: Run, at: Target): Point | null {
-    if (run.visitor) return run.visitor.point;
     // The model numbers the user's spots from 1; a pixel point snaps onto the control or text line under it.
     const spots = run.spots.map((s) => s.phys);
     return run.shot ? resolveTarget(at, { spots, marks: run.screenMarks, shot: run.shot }) : null;
@@ -1324,8 +997,6 @@ export class AskController extends EventEmitter {
   }
 
   private async finish(run: Run): Promise<void> {
-    // An agent still running when its time ran out has printed its session already.
-    this.keepSession(run, run.agentRun?.session() ?? null);
     if (!run.line && run.text.trim()) this.say(run, run.text);
     // A model that skipped `say` is not asked again, which would cost a whole round: the card's start is the line.
     // The card keeps no copy of it above the answer it came from.
@@ -1357,15 +1028,14 @@ export class AskController extends EventEmitter {
       markdown: run.markdown.join('\n\n'), thumb: run.thumb, ...(done.length > 0 ? { done } : {}),
       spots: run.spots.length,
     };
-    const agent = run.session ? { agent: run.session } : {};
     const meta = {
       title: (run.line || run.intent.label).slice(0, TITLE_MAX), app: run.app, windowTitle: run.title,
-      profile: run.profile?.name ?? '', ...agent,
+      profile: run.profile?.name ?? '',
     };
     // The thread is kept here first, so it continues even when history is off and append saves nothing.
     const now = this.deps.now();
     const local: ThreadRecord = run.thread
-      ? { ...run.thread, lastActivity: now, entries: [...run.thread.entries, entry], ...agent }
+      ? { ...run.thread, lastActivity: now, entries: [...run.thread.entries, entry] }
       : { id: randomUUID(), ...meta, started: now, lastActivity: now, entries: [entry] };
     this.thread = local;
     const saving = this.deps.history.append(run.thread?.id ?? null, entry, meta).catch(() => null);
@@ -1403,7 +1073,6 @@ export class AskController extends EventEmitter {
       .catch((err: unknown) => console.warn('[teammate] history:', err));
   }
 
-  /** `line`: what the bubble says when the reason's own words can't say it (an agent's error, its command). */
   private fail(run: Run, reason: AskFailure, line?: string): void {
     run.machine.fail(reason);
     this.stopRun();
@@ -1460,7 +1129,7 @@ export class AskController extends EventEmitter {
       view: 'bubble', lang: run.lang, tag: run.tag, line, thread: run.thread?.title ?? null, thinking: false,
       // An answer's line always offers More, if only for the card's reply box; a failure's line doesn't.
       more: run.rest !== '' || run.markdown.length > 0 || (line !== '' && run.machine.failure === null),
-      put: run.visitor ? null : this.put,
+      put: this.put,
     };
   }
 
@@ -1478,24 +1147,20 @@ export class AskController extends EventEmitter {
     const t = strings(run.lang).teammate;
     const entries = run.thread ? this.threadEntries(run.thread, run.lang, run.tag.name) : [];
     const label = askLabel(run.intent.label, run.spots.length, run.lang);
-    const pair = entryPair(label, run.words, run.said, run.markdown.join('\n\n'), run.tag.name);
-    // An agent's card has no ask above its answer: nobody asked.
-    entries.push(...(run.visitor ? pair.slice(1) : pair));
+    entries.push(...entryPair(label, run.words, run.said, run.markdown.join('\n\n'), run.tag.name));
     return {
       view: 'card', lang: run.lang, tag: run.tag, entries, streaming,
-      title: run.thread?.title ?? (run.line || (run.visitor ? run.tag.name : run.intent.label)).slice(0, TITLE_MAX),
+      title: run.thread?.title ?? (run.line || run.intent.label).slice(0, TITLE_MAX),
       footer: {
-        profile: run.profile?.name ?? '', model: run.profile?.kind === 'builtin' ? run.profile.model : '',
+        profile: run.profile?.name ?? '', model: run.profile?.model ?? '',
         route: run.route, tokens: run.tokens,
-        used: run.visitor ? [] : [
+        used: [
           t.ask.usedScreen,
           ...run.used.map((u) => usedLabel(u, run.lang)),
           ...(run.skipped ? [t.ask.contextSkipped] : []),
-          ...(run.folder ? [run.folder] : []),
         ],
       },
-      put: run.visitor ? null : this.put,
-      ...(run.visitor ? { answerOnly: true } : {}),
+      put: this.put,
     };
   }
 

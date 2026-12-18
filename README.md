@@ -8,7 +8,7 @@
   League of Legends pings and emotes for your whole desktop, on Windows and macOS.<br>
   Hold <b>Alt</b> (<b>⌥ Option</b> on a Mac), drag, and let go on a ping. The animation pops and the sound plays on top of any app, on any monitor.<br>
   Hold <b>Ctrl</b> (<b>⌃ Control</b> on a Mac) and drag for the emote wheel: League's emotes, or your own images.<br>
-  Turn on the AI teammate and ping anything with <b>Win</b> (<b>⌘</b>) to have a model or a coding agent answer at that spot.
+  Turn on the AI teammate and ping anything with <b>Win</b> (<b>⌘</b>) to have a model answer at that spot.
 </p>
 
 <p align="center">
@@ -146,10 +146,10 @@ Join a room and everyone in it sees your pings on their own screen, at the same 
 
 ## AI teammate
 
-Ping something on your screen with the ask wheel and an AI teammate answers at that spot: a short line, its own pings on what it means, and a card with the full answer. It can also do the thing you pinged, after asking you. It uses a model you have a key for, a local model, or a coding agent on your computer. It is off until you turn it on in **Settings → Switches**, and works on Windows and macOS (not on Linux yet).
+Ping something on your screen with the ask wheel and an AI teammate answers at that spot: a short line, its own pings on what it means, and a card with the full answer. It can also do the thing you pinged, after asking you. It uses a cloud or local model. It is off until you turn it on in **Settings → Switches**, and works on Windows and macOS (not on Linux yet).
 
 1. Turn on **AI teammate** in Settings → Switches. A short card sets the ask key and who answers.
-2. **Add profile** in Settings → Teammate: pick a provider, paste your key, **Check key** (it lists the models, without using any tokens) and choose a model. The model has to read images. Or pick a coding agent such as Claude Code.
+2. **Add profile** in Settings → Teammate: pick a provider, paste your key, **Check key** (it lists the models, without using any tokens) and choose a model. The model has to read images.
 3. Hold **Win** (⌘ on a Mac), drag, and let go on a ping over what you're asking about.
 
 Each ping asks for something. You can rename each one, change what it asks for, or switch it off in Settings → Teammate → Intents.
@@ -160,7 +160,7 @@ Each ping asks for something. You can rename each one, change what it asks for, 
 | Push | **Keep going**: continue the thread at the new spot |
 | Danger | **What's wrong**: errors, typos, wrong numbers, risky terms, scams |
 | Assist Me | **Show me how**, step by step, without changing anything |
-| On My Way | **Do it**: write the reply, fill the form, or with an agent edit the code |
+| On My Way | **Do it**: write the reply, fill the form |
 | Need Vision | **Look it up**: background, definitions, sources |
 | All In | **Whole picture**: a summary of the whole page or file |
 | Enemy Vision | **Grab** text, a table or a date into the clipboard or your calendar |
@@ -174,11 +174,9 @@ Each ping asks for something. You can rename each one, change what it asks for, 
 - **Same key:** the ask key can be the ping key (**Same as the ping key**). Your pings then go to the teammate only, not to friends in a room.
 - **Doing things:** copy happens at once. Paste, replace, a calendar event and opening a link ask first on a card: **Allow once**, **Always allow** or **Decline**. A form fill always shows a preview of every field first, never fills passwords, card numbers or ID numbers, and never submits. Paste waits until your hands are off the mouse and keyboard, and puts your clipboard back after. **Always allowed** in Settings lists what you allowed for good, each with Remove.
 - **Profiles:** Anthropic, OpenAI, Google Gemini, DeepSeek, Qwen, Kimi, GLM, Doubao, MiniMax, Mistral, xAI, OpenRouter, Ollama, LM Studio, or any OpenAI-compatible address. **App rules** send asks from one app to one profile, and a **Whole picture profile** can take the long answers.
-- **Coding agents:** Claude Code and DeepSeek Harness are tested. Codex, Gemini CLI, Qwen Code, Copilot CLI, Cursor CLI, opencode, Kimi Code, Auggie, Goose, Droid, Qoder CLI and Kiro CLI are included but not tested yet. An agent runs in its project folder, a fixed one or the one open in your editor. lolPing asks you before Claude Code edits a file or runs a command; other agents follow their own approval settings. **Suggest rules for my editors** sends Do it and What's wrong from VS Code, Cursor and JetBrains IDEs to the agent. **Open in <agent>** in History continues an agent's session in a terminal.
-- **Agents ping you:** with **Let agents ping me** on, a coding agent you run yourself (in a terminal or an editor) can draw a ping or say a line near your pointer while it works. **Connect an app** copies the snippet for Claude Code, Claude Desktop, Codex, Cursor, VS Code, Windsurf, Zed, JetBrains IDEs and others; lolPing never edits their files.
 - **Your instructions:** a text box in Settings → Teammate sent with every ask, for example your tone, language, and the name and details to use in forms and replies.
 - **History:** asks and answers are kept on your computer, encrypted, for 30 days (up to 500 threads). Pause, clear or open it in Settings → Teammate. **Usage this month** shows the tokens your providers reported.
-- **Privacy:** nothing is captured until you ask. An ask sends a picture of the display under the spot, a closer view around it, the app and window title, what the teammate reads, the thread so far and Your instructions to the provider of the profile, and to no one else. **What the teammate reads** sets which of these it may read: text and buttons on screen, selected text and the focused field, the file behind the window (for Whole picture), and PDFs you view in the browser (off by default; the PDF is then downloaded once from its address, without your cookies). A coding agent gets the same through a local connection that has no network port, and sends it to its own provider. Keys, Your instructions and history stay on your computer, encrypted by the system. lolPing contacts no hosts of its own for this: only the providers you set up, and whatever an agent reaches.
+- **Privacy:** nothing is captured until you ask. An ask sends a picture of the display under the spot, a closer view around it, the app and window title, what the teammate reads, the thread so far and Your instructions to the provider of the profile, and to no one else. **What the teammate reads** sets which of these it may read: text and buttons on screen, selected text and the focused field, the file behind the window (for Whole picture), and PDFs you view in the browser (off by default; the PDF is then downloaded once from its address, without your cookies). Keys, Your instructions and history stay on your computer, encrypted by the system. lolPing contacts no hosts of its own for this: only the providers you set up.
 - On a Mac the teammate needs **Screen Recording** as well as Accessibility. The settings window walks you through it.
 
 ## Known limitations
@@ -314,7 +312,7 @@ Bump `version` in `package.json`, commit, then push a matching tag such as `v0.2
 - **Display:** Electron draws the wheel and pings in one transparent, click-through, always-on-top window per monitor ([`src/renderer/overlay`](src/renderer/overlay)), and plays the sounds through Web Audio.
 - **Rooms:** [`src/main/roomManager.ts`](src/main/roomManager.ts) keeps the room's members and encrypts every message (AES-256-GCM, key from scrypt over the room code). [`src/main/lanTransport.ts`](src/main/lanTransport.ts) carries the encrypted packets over UDP on the local network, and [`src/main/relayTransport.ts`](src/main/relayTransport.ts) through public Nostr relays as ephemeral events.
 - **Updates:** [`src/main/updater.ts`](src/main/updater.ts) runs the schedule and the state the tray and settings show. [`src/main/updateWin.ts`](src/main/updateWin.ts) updates through electron-updater and the `latest.yml` on the release, and [`src/main/updateMac.ts`](src/main/updateMac.ts) reads the GitHub releases API and checks the disk image against its SHA-256.
-- **AI teammate:** [`src/main/teammate`](src/main/teammate) runs the asks. A second native process, the context helper (`native/hook-helper/src/context_*`), captures the screen, reads text and form fields through UI Automation or the Accessibility API, and pastes, so none of that runs next to the input hooks. Models are called with plain `fetch` (OpenAI-compatible and Anthropic APIs); coding agents reach lolPing through a stdio MCP server ([`src/main/mcp`](src/main/mcp)) over a local pipe or socket.
+- **AI teammate:** [`src/main/teammate`](src/main/teammate) runs the asks. A second native process, the context helper (`native/hook-helper/src/context_*`), captures the screen, reads text and form fields through UI Automation or the Accessibility API, and pastes, so none of that runs next to the input hooks. Models are called with plain `fetch` (OpenAI-compatible and Anthropic APIs).
 - **Settings:** a Fluent UI window ([`src/renderer/settings`](src/renderer/settings)) with Mica on Windows, restyled like System Settings on macOS.
 - **Demo page:** [`site`](site) runs the same overlay code in the browser, with a small input shim in place of the helper. The README GIF is recorded from it.
 - **Design notes:** [docs/design.md](docs/design.md) covers the protocol, the input state machine and the multi-monitor maths. [docs/design-macos.md](docs/design-macos.md) covers the Mac port.

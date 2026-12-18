@@ -10,8 +10,6 @@ export interface ThreadRecord {
   app: string;
   windowTitle: string;
   profile: string;
-  /** The agent session the thread's answers came from, and the folder it ran in: dsh resumes only there. */
-  agent?: { profileId: string; session: string; cwd: string };
   entries: {
     at: number;
     intent: PingId;
@@ -29,8 +27,6 @@ export interface ThreadRecord {
 
 const DAY_MS = 86_400_000;
 
-/** A session id an agent printed, safe to pass back to it on a command line. */
-export const isSessionId = (v: unknown): v is string => typeof v === 'string' && /^[\w.:-]{1,200}$/.test(v);
 
 /** An entry's spot count as stored: entries written before several spots per ask have none, which is one. */
 export const spotCount = (v: unknown): number => (

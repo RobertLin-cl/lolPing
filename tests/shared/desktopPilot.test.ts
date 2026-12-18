@@ -3,6 +3,32 @@ import { desktopPilotArt, desktopPilotRuntime, desktopPilotSettings, updateDeskt
 import { DEFAULT_SETTINGS } from '../../src/shared/settings';
 
 describe('desktopPilot', () => {
+  it('drops old command profiles and their references while keeping model and ping settings', () => {
+    const model = {
+      id: 'model', kind: 'builtin', name: 'Model', provider: 'ollama', protocol: 'openai',
+      baseUrl: 'http://localhost:11434/v1', model: 'local',
+    };
+    const settings = desktopPilotSettings({
+      volume: 42, features: { teammate: true, emotes: true },
+      teammate: {
+        askTrigger: 'same', askClick: true, agentsCanPing: true,
+        profiles: [model, { id: 'old', name: 'Old profile', kind: 'agent', preset: 'custom', command: 'old-command' }],
+        defaultProfile: 'old', deepProfile: 'model',
+        rules: [{ app: 'Editor', profile: 'old' }, { app: 'Browser', profile: 'model' }],
+        permissions: ['old:open', 'old:agent:Run', 'model:open'],
+      },
+    });
+    expect(settings.volume).toBe(42);
+    expect(settings.features).toMatchObject({ teammate: false, emotes: true });
+    expect(settings.teammate.profiles).toMatchObject([model]);
+    expect(settings.teammate).toMatchObject({ defaultProfile: null, deepProfile: 'model', permissions: ['model:open'] });
+    expect(settings.teammate.rules).toMatchObject([{ app: 'Browser', profile: 'model' }]);
+    expect(settings.teammate).not.toHaveProperty('agentsCanPing');
+    expect(desktopPilotRuntime(settings, true, 'en').config).toMatchObject({
+      askTrigger: 'off', askClick: false, askDoubleTap: false,
+    });
+  });
+
   it('repairs old settings while preserving supported ping and emote choices', () => {
     const settings = desktopPilotSettings({ volume: 42, features: { emotes: true, rooms: true }, clickPing: true });
     expect(settings.volume).toBe(42);

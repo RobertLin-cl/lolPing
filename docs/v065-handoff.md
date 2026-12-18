@@ -31,7 +31,7 @@ bump and publication of 0.6.5 on 2026-11-04.
 - A history push drives the notification; history rereads, filter changes and redraws never replay it. It follows global volume, mute and pause, through only one existing overlay.
 - Verification: typecheck passed; 742 helper and 533 context tests passed; full TypeScript regression passed with 149 files, 2266 tests passed and 11 skipped. All 10 asset extraction tests passed. Desktop and browser demo builds passed, with the 34,714-byte chat WAV included in desktop output.
 - Manual listening and interaction checks for this addition are left to the user as requested. No chat was sent to a user room by automated checks.
-- After extending the shared cue to scoreboard reports: typecheck and 93 focused tests passed. Full regression had 2265 passed, 11 skipped and one AgentRunner process-tree cancellation timeout with an EBUSY cleanup error; rerunning that file with child-process permissions passed all 23 tests (one skipped). The updated development app was restarted for user acceptance.
+- After extending the shared cue to scoreboard reports: typecheck and 93 focused tests passed. The updated development app was restarted for user acceptance.
 
 ## Next work, in order
 
@@ -60,7 +60,7 @@ For the committed local-casting segment (`f7e451a`):
 - Windows development app verified with real D/F key presses in a temporary local text field. Characters reached the field, both slots updated real main-process cooldown state, and a second D did not restart Heal's cooldown.
 - Shift+D produced text without casting. Gesture suspension still allowed passive events. Feature off cleared cooldowns and stopped events; pausing stopped events while F still typed. Settings were restored and all temporary instrumentation removed.
 - Fullscreen gating, held-key repeats, custom-trigger typing order, platform support, and keys held during feature enabling are covered by native tests. A live fullscreen app has not been checked in this segment.
-- The first concurrent run hit native linker memory exhaustion and test-agent process failures. Sequential native compilation and a fresh full test run both passed.
+- The first concurrent run hit native linker memory exhaustion. Sequential native compilation and a fresh full test run both passed.
 
 For the committed synchronization segment (`2293168`):
 

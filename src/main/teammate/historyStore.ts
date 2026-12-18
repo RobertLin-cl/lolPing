@@ -2,12 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isPingId, type PingId } from '../../shared/pings';
-import { isSessionId, prune, spotCount, type ThreadRecord } from '../../shared/teammate/history';
+import { prune, spotCount, type ThreadRecord } from '../../shared/teammate/history';
 import { renameWithRetry } from '../settingsStore';
 import type { Crypto } from './secrets';
 
 type Entry = ThreadRecord['entries'][number];
-type AgentSession = NonNullable<ThreadRecord['agent']>;
 export type PruneRule = { keepDays: number | null; maxThreads: number };
 export interface ThreadSummary {
   id: string;
@@ -15,8 +14,6 @@ export interface ThreadSummary {
   lastActivity: number;
   app: string;
   intents: PingId[];
-  /** The agent profile whose session the thread continues, for the History window's Open in button. */
-  agent?: string;
 }
 
 export interface HistoryOptions {
@@ -48,15 +45,6 @@ function parseEntry(raw: unknown): Entry | null {
   return Array.isArray(x.done) ? { ...e, done: x.done as string[] } : e;
 }
 
-/** Threads written before agents have none; a malformed one is dropped, as the session can't be resumed. */
-function parseAgent(raw: unknown): AgentSession | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const a = raw as Record<string, unknown>;
-  if (!isString(a.profileId) || a.profileId === '' || a.profileId.length > 64) return null;
-  if (!isSessionId(a.session) || !isString(a.cwd) || a.cwd === '' || a.cwd.length > 1024) return null;
-  return { profileId: a.profileId, session: a.session, cwd: a.cwd };
-}
-
 /** Validates decrypted text from disk; anything malformed is rejected rather than trusted. */
 function parseThread(text: string): ThreadRecord | null {
   try {
@@ -72,7 +60,6 @@ function parseThread(text: string): ThreadRecord | null {
       if (!entry) return null;
       entries.push(entry);
     }
-    const agent = parseAgent(r.agent);
     return {
       id: r.id,
       title: r.title,
@@ -81,7 +68,6 @@ function parseThread(text: string): ThreadRecord | null {
       app: r.app,
       windowTitle: r.windowTitle,
       profile: r.profile,
-      ...(agent ? { agent } : {}),
       entries,
     };
   } catch {
@@ -100,7 +86,6 @@ const rowOf = (t: ThreadRecord): IndexRow => ({
   lastActivity: t.lastActivity,
   app: t.app,
   intents: t.entries.map((e) => e.intent),
-  ...(t.agent ? { agent: t.agent.profileId } : {}),
   searchText: [t.title, ...t.entries.flatMap((e) => [e.line, e.words ?? ''])].join(' ').toLowerCase(),
 });
 
@@ -149,11 +134,10 @@ export class HistoryStore {
     });
   }
 
-  /** `meta.agent`, the agent session of this answer, replaces the thread's. */
   append(
     threadId: string | null,
     entry: Entry,
-    meta: { title: string; app: string; windowTitle: string; profile: string; agent?: AgentSession },
+    meta: { title: string; app: string; windowTitle: string; profile: string },
   ): Promise<ThreadRecord> {
     // Read, build and write in one queued job so overlapping appends to a thread can't drop each other's entry.
     return this.enqueue(async () => {
@@ -163,7 +147,6 @@ export class HistoryStore {
       const record: ThreadRecord = existing
         ? {
             ...existing, lastActivity: at, entries: [...existing.entries, entry],
-            ...(meta.agent ? { agent: meta.agent } : {}),
           }
         : { id: randomUUID(), ...meta, started: at, lastActivity: at, entries: [entry] };
       if (!writable) return record;

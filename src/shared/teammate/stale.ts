@@ -27,7 +27,7 @@ const inside = (p: Point, r: Rect): boolean => p.x >= r.x && p.x < r.x + r.w && 
 export class StaleRule {
   private base: FrontWindow | null = null;
 
-  /** askWindow: the ask's window id ('' for an agent's unprompted marks); ownPid: lolPing's process. */
+  /** askWindow: the ask's window id; ownPid: lolPing's process. */
   constructor(private readonly opts: { askWindow: string; ownPid: number }) {}
 
   /** One poll: true when the marks went stale. */

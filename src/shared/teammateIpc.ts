@@ -51,8 +51,6 @@ export interface CardState {
   streaming: boolean;
   footer: { profile: string; model: string; route: string; tokens: number | null; used: string[] };
   put: PutState;
-  /** An agent's unprompted answer: no reply box and no Whole picture, which would ask the user's own teammate. */
-  answerOnly?: boolean;
 }
 
 /** One thread in the History window's list. */
@@ -62,8 +60,6 @@ export interface HistoryThread {
   lastActivity: number;
   app: string;
   intents: PingId[];
-  /** The agent profile's name when the thread's session can be opened in a terminal; the button reads "Open in" it. */
-  agent?: string;
 }
 
 export interface HistoryState {
@@ -75,8 +71,6 @@ export interface HistoryState {
   /** The search the list was made for, so the box shows what the list matches. */
   query: string;
   threads: HistoryThread[];
-  /** The agent profile's name when its Open in just failed: the window tells the user in one line. */
-  openFailed?: string;
 }
 
 /** "Paste this into Chrome?": the teammate asks before it acts. The window never takes the keyboard. */
@@ -84,21 +78,14 @@ export interface ConsentState {
   view: 'consent';
   lang: Lang;
   tag: PingTag;
-  /** What is asked: a teammate's action, or 'agent' for a coding agent's permission prompt. */
-  action: PutAction | 'agent';
-  /** The agent's tool, when `action` is 'agent'. */
-  tool?: string;
+  /** What is asked: a teammate's action. */
+  action: PutAction;
   /** The question, already worded for the action ("Paste your reply into Chrome?"). */
   text: string;
-  /** What will be pasted (its first 200 characters), the URL, the event's title and time, or an agent's command. */
+  /** What will be pasted (its first 200 characters), the URL, the event's title and time.. */
   detail: string;
   /** Offer Always allow. */
   always: boolean;
-  /** An agent's edit outside its folder or of a settings file: the card says lolPing asks each time. */
-  alwaysAsks?: boolean;
-  /** Lines of an agent's command or edit, and edits of a MultiEdit, that the detail left out; absent when none. */
-  moreLines?: number;
-  moreEdits?: number;
   /** The countdown bar's total length; ending it is the caller's job, the page only draws it. */
   seconds: number;
   /** Which side of the spot the card is on, so it slides in from there. Set by the window; the right when absent. */
@@ -147,7 +134,6 @@ export type MateAction =
   | { t: 'open'; id: string }
   | { t: 'continue'; id: string }
   | { t: 'delete'; id: string }
-  | { t: 'openInAgent'; id: string }
   | { t: 'search'; query: string }
   /** The bubble's or card's put button: the click is the user's consent to that paste or fill. */
   | { t: 'put' }
@@ -197,7 +183,7 @@ const ALLOWED: Record<MateView, ReadonlySet<MateAction['t']>> = {
   bubble: new Set(['more', 'dismiss', 'put']),
   card: new Set(['close', 'copy', 'reply', 'deep', 'history', 'link', 'put']),
   words: new Set(['ask', 'cancel']),
-  history: new Set(['open', 'continue', 'delete', 'search', 'openInAgent']),
+  history: new Set(['open', 'continue', 'delete', 'search']),
   consent: new Set(['allow', 'always', 'decline']),
   form: new Set(['fill', 'cancel']),
 };
@@ -252,7 +238,6 @@ function parse(a: Record<string, unknown>): MateAction | null {
     case 'open':
     case 'continue':
     case 'delete':
-    case 'openInAgent':
       return threadId(a.id) ? { t: a.t, id: a.id } : null;
     case 'fill': {
       const ids: unknown = a.ids;

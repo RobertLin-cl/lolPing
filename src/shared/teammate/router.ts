@@ -1,10 +1,10 @@
 import type { IntentId, Profile, TeammateSettings } from './settings';
 
-export type RouteReason = { kind: 'rule'; index: number } | { kind: 'deep' } | { kind: 'doIt' } | { kind: 'default' };
+export type RouteReason = { kind: 'rule'; index: number } | { kind: 'deep' } | { kind: 'default' };
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-/** Picks the profile for an ask: app rules first, then the deep and agent defaults, then the default profile. */
+/** Picks the profile for an ask: app rules first, then the deep profile, then the default profile. */
 export function route(
   t: Pick<TeammateSettings, 'profiles' | 'rules' | 'defaultProfile' | 'deepProfile'>,
   ask: { intent: IntentId; deep: boolean; app: string; title: string },
@@ -25,11 +25,6 @@ export function route(
   if (ask.deep) {
     const profile = byId(t.deepProfile);
     if (profile) return { profile, reason: { kind: 'deep' } };
-  }
-
-  if (ask.intent === 'omw') {
-    const profile = t.profiles.find((p) => p.kind === 'agent');
-    if (profile) return { profile, reason: { kind: 'doIt' } };
   }
 
   const profile = byId(t.defaultProfile);

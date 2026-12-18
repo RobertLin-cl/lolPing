@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addRule, editorRules, moveRule, rememberApp, type EditorRulesResult,
+  addRule, moveRule, rememberApp,
 } from '../../../src/shared/teammate/appRules';
 import { MAX_RULES, type AppRule } from '../../../src/shared/teammate/settings';
 
@@ -33,34 +33,6 @@ describe('addRule', () => {
     expect(addRule([rule('A')], '   ', 'p1')).toEqual([rule('A')]);
     const full = Array.from({ length: MAX_RULES }, (_, i) => rule(`app${i}`));
     expect(addRule(full, 'Code', 'p1')).toHaveLength(MAX_RULES);
-  });
-});
-
-describe('editorRules', () => {
-  it('adds Do it and What\'s wrong for each editor that has no rule yet', () => {
-    const r = editorRules(['Code', 'Cursor', 'idea64'], [rule('cursor')], 'agent1');
-    expect(r).toEqual<EditorRulesResult>({
-      kind: 'added',
-      rules: [
-        rule('cursor'),
-        { app: 'Code', titleContains: '', intents: ['omw', 'danger'], profile: 'agent1' },
-        { app: 'idea64', titleContains: '', intents: ['omw', 'danger'], profile: 'agent1' },
-      ],
-      added: 2,
-    });
-  });
-
-  it('says why nothing was added', () => {
-    expect(editorRules(['Code'], [], null)).toEqual({ kind: 'noAgent' });
-    expect(editorRules([], [], 'agent1')).toEqual({ kind: 'noEditors' });
-    expect(editorRules(['Code'], [rule('CODE')], 'agent1')).toEqual({ kind: 'exists' });
-  });
-
-  it('stops at the most rules settings keep', () => {
-    const nearlyFull = Array.from({ length: MAX_RULES - 1 }, (_, i) => rule(`app${i}`));
-    const r = editorRules(['Code', 'Cursor'], nearlyFull, 'agent1');
-    expect(r.kind).toBe('added');
-    if (r.kind === 'added') expect(r.rules).toHaveLength(MAX_RULES);
   });
 });
 

@@ -33,7 +33,6 @@
     "@fluentui/react-components": "9.74.9",
     "@fluentui/react-icons": "2.0.343",
     "@fluentui/react-motion-components-preview": "0.15.9",
-    "@modelcontextprotocol/sdk": "1.32.2",
     "@noble/secp256k1": "3.2.0",
     "@types/node": "22.20.4",
     "@types/react": "19.3.0",
@@ -61,7 +60,7 @@
     "appId": "com.lolping.app",
     "productName": "lolPing",
     "directories": { "output": "release", "buildResources": "build" },
-    "files": ["out/**/*", "package.json"],
+    "files": ["out/main/**/*", "out/preload/**/*", "out/renderer/**/*", "package.json"],
     "extraResources": [
       { "from": "node_modules/pdfjs-dist/cmaps", "to": "pdfjs/cmaps" },
       { "from": "node_modules/pdfjs-dist/standard_fonts", "to": "pdfjs/standard_fonts" }
@@ -94,7 +93,6 @@
       "extendInfo": {
         "NSAccessibilityUsageDescription": "lolPing reads the mouse and keyboard to open the ping wheel or the emote wheel when you hold its key and drag.",
         "NSDownloadsFolderUsageDescription": "lolPing saves update downloads to your Downloads folder.",
-        "NSAppleEventsUsageDescription": "lolPing opens Terminal to continue an agent's session.",
         "NSScreenCaptureUsageDescription": "The teammate looks at your screen when you ask it to ping what it sees.",
         "NSLocalNetworkUsageDescription": "lolPing finds the other people in your room on the local network and sends them your pings."
       }

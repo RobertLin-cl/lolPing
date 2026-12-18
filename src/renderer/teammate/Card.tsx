@@ -296,8 +296,8 @@ export function Card({ s, t, act, leaving }: { s: CardState; t: Ui; act: (a: Mat
           })}
         </div>
         {/* The put button is last: its arrival moves none of the others from under the pointer. */}
-        <div className={st.buttons}>{cardButtons(put, s.answerOnly).map(button)}</div>
-        {!s.answerOnly && <Input
+        <div className={st.buttons}>{cardButtons(put).map(button)}</div>
+        {<Input
           className={st.reply}
           size="small"
           placeholder={t.reply}

@@ -1,6 +1,5 @@
 import type { PingId } from '../pings';
 import { EMOTE_CATALOG } from '../emoteCatalog';
-import { DISPLAY_TOOLS } from './agents';
 import { TABLE_MAX, eventIcs, normalizeTable, type EventFields } from './grab';
 import type { IntentKind } from './intents';
 
@@ -227,43 +226,6 @@ export function toolDefs(opts: {
     parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
   });
   return defs;
-}
-
-/** What an agent that pings the user unprompted may call: lolPing places its marks at the cursor, so no position. */
-export function visitorToolDefs(emotes: boolean): ToolDef[] {
-  const shown = new Set<string>(DISPLAY_TOOLS);
-  return toolDefs({ emotes, spots: 0, file: false, look: false, kind: 'answer', form: false, selection: false })
-    .filter((d) => shown.has(d.name))
-    .map((d) => {
-      const { properties, ...rest } = d.parameters;
-      if (!isRecord(properties)) return d;
-      const { x: _x, y: _y, spot: _spot, ...kept } = properties;
-      return { ...d, parameters: { ...rest, properties: kept } };
-    });
-}
-
-/** Claude Code's `--permission-prompt-tool`: it asks here before it edits or runs anything. */
-export const CONSENT_TOOL: ToolDef = {
-  name: 'consent',
-  description: "lolPing's permission prompt: Claude Code asks it before using a tool. The user decides on a card.",
-  parameters: {
-    type: 'object',
-    properties: {
-      tool_name: { type: 'string', description: 'The tool that wants to run.' },
-      input: { type: 'object', description: 'The input the tool would run with.' },
-      tool_use_id: { type: 'string' },
-    },
-    required: ['tool_name', 'input'],
-  },
-};
-
-/** A tool name goes into a saved permission key, so only the characters a key can hold. */
-const CONSENT_TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
-
-/** The tool and input of a permission prompt; null when the name can't be a permission key or input isn't an object. */
-export function parseConsent(args: unknown): { tool: string; input: unknown } | null {
-  if (!isRecord(args) || typeof args.tool_name !== 'string' || !CONSENT_TOOL_NAME.test(args.tool_name)) return null;
-  return isRecord(args.input) ? { tool: args.tool_name, input: args.input } : null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

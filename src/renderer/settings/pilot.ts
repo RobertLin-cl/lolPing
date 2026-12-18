@@ -155,8 +155,7 @@ const api: SettingsApi = {
   startUpdate: async () => { await host.invoke(PILOT_CH.update, { action: 'start' }); },
   openReleasePage: async () => { await host.invoke(PILOT_CH.update, { action: 'open' }); },
   setTeammateKey: unsupported, hasTeammateKey: unsupported, checkTeammateKey: unsupported,
-  checkTeammateAgent: unsupported, pickTeammateFolder: unsupported, getTeammateAgentSnippet: unsupported,
-  getTeammateConnectSnippet: unsupported, getTeammateRecentApps: unsupported, getTeammateEditors: unsupported,
+  getTeammateRecentApps: unsupported,
   setTeammateInstructions: unsupported, getTeammateInstructions: unsupported, getTeammateUsage: unsupported,
   teammateHistory: unsupported, getTeammateStatus: unsupported, openScreenRecording: unsupported,
 };

@@ -2,7 +2,7 @@ import { globalShortcut, ipcMain, shell } from 'electron';
 import { isCustomRef, isEmoteFx, isEmoteRefShape, type CustomEmote, type EmoteRef, type ImportResult, type SoundResult } from '../shared/emotes';
 import type { Strings } from '../shared/i18n';
 import {
-  SETTINGS_CH, TEAMMATE_HISTORY_OPS, type About, type AppStatus, type CheckAgentResult, type CheckKeyResult,
+  SETTINGS_CH, TEAMMATE_HISTORY_OPS, type About, type AppStatus, type CheckKeyResult,
   type SecretResult, type SetSettingsResult, type TeammateHistoryOp, type TeammateStatus, type UsageMonth,
 } from '../shared/ipc';
 import { hotkeyLabel, hotkeyToAccelerator, type Hotkey } from '../shared/keys';
@@ -10,10 +10,8 @@ import { pingById, type PingId } from '../shared/pings';
 import type { Platform } from '../shared/platform';
 import type { JoinResult, RoomState } from '../shared/room';
 import { askKeyClashes, panelKeyClashes, patchClashes, rendererPatch } from '../shared/settings';
-import { AGENT_PRESETS } from '../shared/teammate/agents';
-import { CONNECT_APPS, connectSnippet, mcpAddLine, type BridgeCommand } from '../shared/teammate/connectApps';
 import { needsKey } from '../shared/teammate/providers';
-import { isBuiltin, PATH_MAX, type AgentProfile, type BuiltinProfile } from '../shared/teammate/settings';
+import type { BuiltinProfile } from '../shared/teammate/settings';
 import type { UpdateState } from '../shared/update';
 import { emoteFileFrom, type EmoteLibrary } from './emoteLibrary';
 import type { SettingsStore } from './settingsStore';
@@ -70,18 +68,8 @@ export interface SettingsIpcDeps {
     /** macOS: whether Screen Recording is allowed; null on other systems, which need no permission. */
     screenAccess(): boolean | null;
     openScreenRecording(): void;
-    /** Runs the agent's command with --version. */
-    checkAgent(p: AgentProfile): Promise<CheckAgentResult>;
-    /** The system folder picker over the settings window; null when cancelled. */
-    pickFolder(): Promise<string | null>;
-    /** The JSON to paste into an agent's own MCP file; null when the pipe name can't be worked out. */
-    agentSnippet(): string | null;
-    /** How an agent started by the user's own app runs the bridge; null when the pipe name can't be worked out. */
-    bridge(): BridgeCommand | null;
     /** Foreground app names of this session's asks, newest first. */
     recentApps(): readonly string[];
-    /** The editors found on this computer. */
-    editors(): Promise<string[]>;
   };
 }
 
@@ -221,11 +209,8 @@ export function registerSettingsIpc(d: SettingsIpcDeps): void {
 /** Keys go in and never come back out: the window learns only whether a profile has one, and what Check key found. */
 function registerTeammateIpc(d: SettingsIpcDeps): void {
   const profileOf = (id: unknown): BuiltinProfile | null =>
-    typeof id === 'string' ? d.store.get().teammate.profiles.filter(isBuiltin).find((p) => p.id === id) ?? null : null;
-  const agentOf = (id: unknown): AgentProfile | null => {
-    const found = typeof id === 'string' ? d.store.get().teammate.profiles.find((p) => p.id === id) : undefined;
-    return found?.kind === 'agent' ? found : null;
-  };
+    typeof id === 'string' ? d.store.get().teammate.profiles.find((p) => p.id === id) ?? null : null;
+
   const stored = async (write: () => Promise<void>): Promise<SecretResult> => {
     try {
       await write();
@@ -280,36 +265,7 @@ function registerTeammateIpc(d: SettingsIpcDeps): void {
     screenAccess: d.teammate.screenAccess(),
   }));
   ipcMain.handle(SETTINGS_CH.teammateOpenScreen, () => d.teammate.openScreenRecording());
-  // The command is read from the saved profile, never taken from the window.
-  ipcMain.handle(SETTINGS_CH.teammateCheckAgent, async (_e, id: unknown): Promise<CheckAgentResult> => {
-    const profile = agentOf(id);
-    if (!profile) return { ok: false, reason: 'failed', detail: d.text().teammate.settings.checkNoProfile };
-    return d.teammate.checkAgent(profile).catch((): CheckAgentResult => ({ ok: false, reason: 'failed', detail: '' }));
-  });
-  ipcMain.handle(SETTINGS_CH.teammatePickFolder, async (): Promise<string | null> => {
-    const picked: unknown = await d.teammate.pickFolder().catch(() => null);
-    return typeof picked === 'string' && picked !== '' && picked.length <= PATH_MAX ? picked : null;
-  });
-  // By the saved profile's preset: one with an MCP file gets the JSON, one with only `<bin> mcp add` gets that line.
-  ipcMain.handle(SETTINGS_CH.teammateAgentSnippet, (_e, id: unknown): { text: string } | null => {
-    const profile = agentOf(id);
-    const preset = profile && profile.preset !== 'custom' ? AGENT_PRESETS[profile.preset] : null;
-    if (!preset) return null;
-    if (preset.mcp === 'user' && preset.userConfig === undefined) {
-      const bridge = d.teammate.bridge();
-      return bridge ? { text: mcpAddLine(preset.bin, bridge, d.platform) } : null;
-    }
-    const json = d.teammate.agentSnippet();
-    return json === null ? null : { text: json };
-  });
-  // The shape comes from the app's own row, never from the window.
-  ipcMain.handle(SETTINGS_CH.teammateConnectSnippet, (_e, id: unknown): { text: string } | null => {
-    const app = typeof id === 'string' ? CONNECT_APPS.find((a) => a.id === id) : undefined;
-    const bridge = app ? d.teammate.bridge() : null;
-    return app && bridge ? { text: connectSnippet(app.shape, bridge, d.platform, d.text().teammate.settings.connectEnvLabel) } : null;
-  });
   ipcMain.handle(SETTINGS_CH.teammateRecentApps, (): string[] => [...d.teammate.recentApps()]);
-  ipcMain.handle(SETTINGS_CH.teammateEditors, (): Promise<string[]> => d.teammate.editors().catch(() => []));
 }
 
 function isWebUrl(url: string): boolean {

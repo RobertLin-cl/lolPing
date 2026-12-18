@@ -7,15 +7,13 @@ import type { Settings } from '../../shared/settings';
 import { SELECTION_MAX, type PasteResult } from '../../shared/teammate/contextProtocol';
 import type { Rect } from '../../shared/teammate/coords';
 import {
-  agentAllowed, agentLabel, agentPermissionKey, agentWhat, allowed, describeAgentInput, formPreview, isEditTool,
-  isShellTool, neverFill, pastePlan, permissionKey, type FormField, type LeftField, type PreviewRow, type PutAction,
+  allowed, formPreview, neverFill, pastePlan, permissionKey, type FormField, type LeftField, type PreviewRow, type PutAction,
 } from '../../shared/teammate/doRules';
 import { eventIcs, tableHtml, tableTsv } from '../../shared/teammate/grab';
 import type { ActionCall } from '../../shared/teammate/tools';
 import type { ConsentAction, FormAction, PutState } from '../../shared/teammateIpc';
 import type { OverlayManager } from '../overlayManager';
 import type { ContextClient } from './contextClient';
-import { alwaysAllowsEdit } from './editScope';
 import type { MateWindows } from './mateWindows';
 
 type Point = { x: number; y: number };
@@ -35,16 +33,12 @@ const FRONT_POLL_MS = 50;
 const DETAIL_MAX = 200;
 /** A field's label on its ping, as long as the model's own ping labels. */
 const PING_LABEL_MAX = 20;
-/** The file or address in an agent's card question and history line. */
-const WHAT_MAX = 120;
 
 /** What the runner needs from the ask an action came from, all read when the ask was made. */
 export interface RunInfo {
   /** The ask's id: a put button acts only on the answer it belongs to. */
   id: string;
   profileId: string;
-  /** The profile's name, which the agent's consent card and history line call it by. */
-  profileName: string;
   tag: PingTag;
   app: string;
   /** The window the ask was made in (an HWND in decimal on Windows): pastes and fills go only there. */
@@ -63,8 +57,6 @@ export interface RunInfo {
   /** The selection at the ask: what a replace pastes over. */
   selection: string;
   fields: FormField[];
-  /** The folder an agent runs in: Always allow covers its edits only there. Null for a built-in profile. */
-  cwd: string | null;
 }
 
 export interface ActionDeps {
@@ -82,10 +74,8 @@ export interface ActionDeps {
   windows: Pick<MateWindows,
     'showConsent' | 'hideConsent' | 'showForm' | 'hideForm' | 'cardHadFocus' | 'hideCard' | 'hideBubble' | 'hideNow'>;
   overlay: Pick<OverlayManager, 'toast' | 'spawnMate' | 'toLocal' | 'glow'>;
-  /** Which OS the toasts are worded for (the undo key), and whose paths an agent's edits name. */
+  /** Which OS the toasts are worded for (the undo key). */
   platform: Platform;
-  /** The user's home folder, whose dot files Always allow never covers. */
-  home: () => string;
   /** The local time minus UTC in minutes on a date, for event files. */
   zoneOffset: (d: Date) => number;
   now: () => number;
@@ -95,12 +85,8 @@ export interface ActionDeps {
 
 type Waiting =
   | { kind: 'consent'; run: RunInfo; call: Paste | EventCall | Open; action: Exclude<PutAction, 'fill'> }
-  | { kind: 'form'; run: RunInfo; call: Fill }
-  // `call` is absent: put() looks a paste's or fill's own card up by its call.
-  | {
-    kind: 'agent'; call?: undefined; run: RunInfo; tool: string; input: unknown;
-    settle: (answer: 'allow' | 'deny') => void;
-  };
+  | { kind: 'form'; run: RunInfo; call: Fill };
+
 
 interface Shown {
   item: Waiting;
@@ -165,8 +151,7 @@ function detailOf(call: Paste | EventCall | Open): string {
  * up at a time, and the next waits until the action before it is done. Emits 'put' (PutState) when the bubble's and
  * card's put button changes, and again after a paste that did not land, so a bubble hidden for its click can come back
  * with the button. Emits 'described' (ask id, descriptions) each time an action of that ask is done, and 'asking'
- * (true, then false) while a consent card or form preview waits for the user. A coding agent's permission prompt
- * (askAgent) takes the same cards, one at a time with the rest.
+ * (true, then false) while a consent card or form preview waits for the user.
  */
 export class ActionRunner extends EventEmitter {
   private queue: Waiting[] = [];
@@ -212,30 +197,6 @@ export class ActionRunner extends EventEmitter {
     }
   }
 
-  /**
-   * A coding agent's permission prompt: 'allow' once the user does (or Always allow covers it), 'deny' when they
-   * decline, the card's 30 s run out, or the ask ends (`signal` aborts, or cancel()).
-   */
-  askAgent(run: RunInfo, req: { tool: string; input: unknown }, signal: AbortSignal): Promise<'allow' | 'deny'> {
-    if (signal.aborted) return Promise.resolve('deny');
-    this.begin(run);
-    if (this.agentOk(run, req.tool, req.input)) {
-      this.describeAgent(run, req.tool, req.input);
-      return Promise.resolve('allow');
-    }
-    return new Promise((resolve) => {
-      const item: Extract<Waiting, { kind: 'agent' }> = {
-        kind: 'agent', run, tool: req.tool, input: req.input, settle: (answer) => {
-          signal.removeEventListener('abort', gone);
-          resolve(answer);
-        },
-      };
-      const gone = (): void => this.drop(item);
-      signal.addEventListener('abort', gone, { once: true });
-      this.enqueue(item);
-    });
-  }
-
   /** The bubble's or card's Paste / Replace / Fill button: the user's click is the consent. */
   async put(run: RunInfo, _from: 'bubble' | 'card'): Promise<void> {
     const target = this.target;
@@ -264,19 +225,6 @@ export class ActionRunner extends EventEmitter {
     const { item } = shown;
     // A click that left an earlier card as this one replaced it is not an answer to this one.
     if (a.serial !== shown.serial) return;
-    if (view === 'consent' && item.kind === 'agent') {
-      if (a.t !== 'allow' && a.t !== 'always' && a.t !== 'decline') return;
-      this.closeShown();
-      if (a.t === 'decline') {
-        item.settle('deny');
-      } else {
-        // A shell command is never remembered: the card doesn't offer it, and a stray click is only Allow once.
-        if (a.t === 'always' && !isShellTool(item.tool)) this.rememberAgent(item.run.profileId, item.tool);
-        this.describeAgent(item.run, item.tool, item.input);
-        item.settle('allow');
-      }
-      return this.pump();
-    }
     if (view === 'consent' && item.kind === 'consent') {
       if (a.t !== 'allow' && a.t !== 'always' && a.t !== 'decline') return;
       this.closeShown();
@@ -299,11 +247,8 @@ export class ActionRunner extends EventEmitter {
     this.abort.abort();
     this.abort = new AbortController();
     this.wake?.();
-    const pending = [...this.queue, ...(this.shown ? [this.shown.item] : [])];
     this.queue = [];
     this.closeShown();
-    // An agent left waiting would hold its bridge call open.
-    for (const item of pending) if (item.kind === 'agent') item.settle('deny');
     this.busy = false;
     this.target = null;
     this.setPut(null);
@@ -335,13 +280,6 @@ export class ActionRunner extends EventEmitter {
     const item = this.queue.shift();
     if (!item) return;
     if (item.kind === 'form') return this.showPreview(item);
-    if (item.kind === 'agent') {
-      // Checked now, not when the call came: Always allow on one card covers the next one waiting.
-      if (!this.agentOk(item.run, item.tool, item.input)) return this.showAgent(item);
-      this.describeAgent(item.run, item.tool, item.input);
-      item.settle('allow');
-      return this.pump();
-    }
     // Checked now, not when the call came: Always allow on one card covers the next one waiting.
     if (allowed(this.deps.settings().teammate.permissions, item.run.profileId, item.action)) {
       void this.runNow((signal) => this.execute(item, signal));
@@ -395,65 +333,6 @@ export class ActionRunner extends EventEmitter {
     this.emit('asking', true);
   }
 
-  private showAgent(item: Extract<Waiting, { kind: 'agent' }>): void {
-    const { run, tool, input } = item;
-    const detail = describeAgentInput(tool, input);
-    const serial = this.deps.windows.showConsent(run.at, {
-      view: 'consent', lang: run.lang, tag: run.tag, action: 'agent', tool,
-      text: this.agentLine(run, tool, input, false), detail: detail.text,
-      always: !isShellTool(tool), seconds: CONSENT_MS / 1000,
-      ...(isEditTool(tool) && !this.editCovered(run, tool, input) ? { alwaysAsks: true } : {}),
-      ...(detail.moreLines > 0 ? { moreLines: detail.moreLines } : {}),
-      ...(detail.moreEdits > 0 ? { moreEdits: detail.moreEdits } : {}),
-    });
-    const stop = this.deps.timer(CONSENT_MS, () => {
-      if (this.shown?.item !== item) return;
-      this.closeShown();
-      item.settle('deny');
-      this.pump();
-    });
-    this.shown = { item, serial, stop, preview: null };
-    this.emit('asking', true);
-  }
-
-  /** The card's question ("Claude Code wants to edit src/app.ts"), or with `done` the history line. */
-  private agentLine(run: RunInfo, tool: string, input: unknown, done: boolean): string {
-    const t = this.text(run);
-    const { kind, target } = agentWhat(tool, input);
-    const what = agentLabel(target, WHAT_MAX);
-    const name = run.profileName;
-    switch (kind) {
-      case 'edit': return done ? t.didAgentEdit(name, what) : t.agentEdit(name, what);
-      case 'run': return done ? t.didAgentRun(name) : t.agentRun(name);
-      case 'open': return done ? t.didAgentOpen(name, what) : t.agentOpen(name, what);
-      case 'use': return done ? t.didAgentUse(name, tool) : t.agentUse(name, tool);
-    }
-  }
-
-  private describeAgent(run: RunInfo, tool: string, input: unknown): void {
-    this.describe(run, this.agentLine(run, tool, input, true));
-  }
-
-  /** The ask ended with this prompt unanswered: its card goes, or its place in the line is given up. */
-  private drop(item: Extract<Waiting, { kind: 'agent' }>): void {
-    this.queue = this.queue.filter((i) => i !== item);
-    const was = this.shown?.item === item;
-    if (was) this.closeShown();
-    item.settle('deny');
-    if (was) this.pump();
-  }
-
-  private agentOk(run: RunInfo, tool: string, input: unknown): boolean {
-    if (!agentAllowed(this.deps.settings().teammate.permissions, run.profileId, tool)) return false;
-    return !isEditTool(tool) || this.editCovered(run, tool, input);
-  }
-
-  /** An edit outside the run's folder, or of a settings file, asks even with Always allow saved (ruling R26). */
-  private editCovered(run: RunInfo, tool: string, input: unknown): boolean {
-    const { kind, target } = agentWhat(tool, input);
-    return kind === 'edit' && alwaysAllowsEdit(target, run.cwd, this.deps.home(), this.deps.platform);
-  }
-
   private showPreview(item: Extract<Waiting, { kind: 'form' }>): void {
     const { run, call } = item;
     const preview = formPreview(run.fields, call.fields);
@@ -477,12 +356,6 @@ export class ActionRunner extends EventEmitter {
   private remember(profileId: string, action: PutAction): void {
     const list = this.deps.settings().teammate.permissions;
     const key = permissionKey(profileId, action);
-    if (!list.includes(key)) this.deps.savePermissions([...list, key]);
-  }
-
-  private rememberAgent(profileId: string, tool: string): void {
-    const list = this.deps.settings().teammate.permissions;
-    const key = agentPermissionKey(profileId, tool);
     if (!list.includes(key)) this.deps.savePermissions([...list, key]);
   }
 

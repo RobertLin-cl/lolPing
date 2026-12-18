@@ -120,9 +120,6 @@ export function History({ s, t, act }: { s: HistoryState; t: Strings; act: (a: M
         </Text>
       ) : (
         <>
-          {s.openFailed !== undefined && (
-            <Text className={st.error} role="status">{ui.openInFailed(s.openFailed)}</Text>
-          )}
           <SearchBox
             className={st.search}
             placeholder={ui.search}
@@ -165,11 +162,6 @@ export function History({ s, t, act }: { s: HistoryState; t: Strings; act: (a: M
                   <Button size="small" appearance="primary" onClick={() => act({ t: 'continue', id: th.id })}>
                     {ui.continueThread}
                   </Button>
-                  {th.agent !== undefined && (
-                    <Button size="small" onClick={() => act({ t: 'openInAgent', id: th.id })}>
-                      {ui.openInAgent(th.agent)}
-                    </Button>
-                  )}
                   <Button
                     size="small"
                     appearance="subtle"

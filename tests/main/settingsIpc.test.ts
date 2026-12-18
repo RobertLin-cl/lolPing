@@ -11,7 +11,7 @@ import { ProviderError } from '../../src/main/teammate/providers/types';
 import { strings } from '../../src/shared/i18n';
 import { SETTINGS_CH } from '../../src/shared/ipc';
 import { MOD } from '../../src/shared/keys';
-import type { AgentProfile, BuiltinProfile } from '../../src/shared/teammate/settings';
+import type { BuiltinProfile } from '../../src/shared/teammate/settings';
 import type { UpdateState } from '../../src/shared/update';
 
 const h = vi.hoisted(() => ({
@@ -275,29 +275,17 @@ describe('teammate IPC', () => {
   let listModels: (key: string) => Promise<string[]>;
   let historyOps: string[];
   let clearFails = false;
-  let checked: string[];
-  let picked: unknown;
-  let bridgeUp = true;
 
   function registerTeammate(): void {
     h.handlers.clear();
     historyOps = [];
-    checked = [];
     registerSettingsIpc({
       store, library, text: () => strings('en'), platform: 'win', room: {},
       teammate: {
         secrets: () => secrets,
         adapter: (_p: BuiltinProfile, key: string) => ({ listModels: () => listModels(key) }),
         usage: () => ({ month: '2026-10', input: 10, output: 2 }),
-        checkAgent: async (p: AgentProfile) => {
-          checked.push(p.command);
-          return { ok: true, version: '1.0' };
-        },
-        pickFolder: async () => picked,
-        agentSnippet: () => '{"mcpServers":{}}',
-        bridge: () => (bridgeUp ? { command: 'lolPing.exe', args: ['bridge.js'], env: { LOLPING_PIPE: 'P' } } : null),
         recentApps: () => ['Code', 'chrome'],
-        editors: async () => ['Code', 'idea64'],
         history: async (op: string) => {
           historyOps.push(op);
           return op !== 'clear' || !clearFails;
@@ -338,64 +326,8 @@ describe('teammate IPC', () => {
     for (const result of seen) expect(JSON.stringify(result) ?? '').not.toContain(KEY);
   });
 
-  it('checks an agent by the command saved in its profile, never one sent by the window', async () => {
-    const agent: AgentProfile = {
-      id: 'a1', kind: 'agent', name: 'Claude Code', tagColor: 3, tagColorCustom: null, preset: 'claude', command: 'claude',
-      customArgs: [], folder: { kind: 'editor', folders: [] }, timeoutS: 300,
-    };
-    store.update({ teammate: { ...store.get().teammate, profiles: [PROFILE, agent] } });
-    expect(await call(SETTINGS_CH.teammateCheckAgent, 'a1')).toEqual({ ok: true, version: '1.0' });
-    expect(await call(SETTINGS_CH.teammateCheckAgent, { id: 'a1', command: 'calc' })).toMatchObject({ ok: false });
-    expect(await call(SETTINGS_CH.teammateCheckAgent, 'p1')).toMatchObject({ ok: false }); // a provider profile
-    expect(await call(SETTINGS_CH.teammateCheckAgent, 'nope')).toMatchObject({ ok: false });
-    expect(checked).toEqual(['claude']);
-  });
-
-  it('gives the window only a plain folder path from the picker', async () => {
-    picked = 'C:\\work\\app';
-    expect(await call(SETTINGS_CH.teammatePickFolder)).toBe('C:\\work\\app');
-    for (const bad of [null, '', 5, { path: 'x' }, 'x'.repeat(1025)]) {
-      picked = bad;
-      expect(await call(SETTINGS_CH.teammatePickFolder)).toBeNull();
-    }
-  });
-
-  it('gives the window the snippet for an agent that reads its own MCP file, or its mcp add line', async () => {
-    const agent = (id: string, preset: AgentProfile['preset']): AgentProfile => ({
-      id, kind: 'agent', name: id, tagColor: 3, tagColorCustom: null, preset, command: id, customArgs: [],
-      folder: { kind: 'editor', folders: [] }, timeoutS: 300,
-    });
-    const profiles = [PROFILE, agent('c', 'cursor'), agent('q', 'qoder')];
-    store.update({ teammate: { ...store.get().teammate, profiles } });
-    expect(await call(SETTINGS_CH.teammateAgentSnippet, 'c')).toEqual({ text: '{"mcpServers":{}}' });
-    // Qoder has no MCP file to name, only its own command.
-    expect(await call(SETTINGS_CH.teammateAgentSnippet, 'q')).toEqual({
-      text: 'qodercli mcp add lolping -e LOLPING_PIPE=P -- lolPing.exe bridge.js',
-    });
-    for (const bad of ['p1', 'nope', 5, null]) expect(await call(SETTINGS_CH.teammateAgentSnippet, bad)).toBeNull();
-    bridgeUp = false;
-    expect(await call(SETTINGS_CH.teammateAgentSnippet, 'q')).toBeNull();
-    bridgeUp = true;
-  });
-
-  it('gives the window a snippet in the shape of the app it asks for, and nothing for an unknown app', async () => {
-    const zed = await call(SETTINGS_CH.teammateConnectSnippet, 'zed');
-    expect(JSON.parse((zed as { text: string }).text)).toEqual({
-      context_servers: { lolping: { command: { path: 'lolPing.exe', args: ['bridge.js'], env: { LOLPING_PIPE: 'P' } } } },
-    });
-    const goose = await call(SETTINGS_CH.teammateConnectSnippet, 'goose');
-    expect(goose).toEqual({
-      text: ['\'lolPing.exe\' \'bridge.js\'', '', 'Environment variables:', 'LOLPING_PIPE=P'].join('\n'),
-    });
-    for (const bad of ['nope', 5, null, { id: 'zed' }]) expect(await call(SETTINGS_CH.teammateConnectSnippet, bad)).toBeNull();
-    bridgeUp = false;
-    expect(await call(SETTINGS_CH.teammateConnectSnippet, 'zed')).toBeNull();
-    bridgeUp = true;
-  });
-
-  it('lists the apps asked from and the editors installed', async () => {
+  it('lists the apps asked from', async () => {
     expect(await call(SETTINGS_CH.teammateRecentApps)).toEqual(['Code', 'chrome']);
-    expect(await call(SETTINGS_CH.teammateEditors)).toEqual(['Code', 'idea64']);
   });
 
   it('validates teammate payloads', async () => {

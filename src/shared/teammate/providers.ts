@@ -1,8 +1,12 @@
-export const PROVIDER_IDS = [
-  'openai', 'anthropic', 'gemini', 'deepseek', 'qwen', 'doubao', 'kimi', 'glm', 'minimax', 'xai', 'mistral', 'openrouter',
+declare const __LOLPING_DESKTOP_PILOT__: boolean | undefined;
+const pilot = typeof __LOLPING_DESKTOP_PILOT__ !== 'undefined' && __LOLPING_DESKTOP_PILOT__;
+
+const BASE_PROVIDER_IDS = [
+  'openai', 'anthropic', 'gemini', 'deepseek', 'qwen', 'doubao', 'glm', 'minimax', 'xai', 'mistral', 'openrouter',
   'ollama', 'lmstudio', 'custom',
 ] as const;
-export type ProviderId = (typeof PROVIDER_IDS)[number];
+export type ProviderId = (typeof BASE_PROVIDER_IDS)[number] | 'kimi';
+export const PROVIDER_IDS: readonly ProviderId[] = [...BASE_PROVIDER_IDS, ...(pilot ? [] : ['kimi'] as const)];
 
 export interface ProviderPreset {
   id: ProviderId;
@@ -26,7 +30,9 @@ export const PROVIDERS: readonly ProviderPreset[] = [
     id: 'gemini', name: 'Google Gemini', group: 'cloud', protocol: 'openai',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
   },
-  { id: 'kimi', name: 'Kimi', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.moonshot.cn/v1' },
+  ...(pilot ? [] : [
+    { id: 'kimi', name: 'Kimi', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.moonshot.cn/v1' } satisfies ProviderPreset,
+  ]),
   { id: 'minimax', name: 'MiniMax', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.minimaxi.com/v1' },
   { id: 'mistral', name: 'Mistral', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.mistral.ai/v1' },
   { id: 'openai', name: 'OpenAI', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.openai.com/v1' },
@@ -56,7 +62,7 @@ export function needsKey(p: { provider: ProviderId; baseUrl: string }): boolean 
 
 // First match wins, so the vision variants come before the text-only names they contain. A "no" is only for models
 // known to refuse images; anything unsure stays unknown (null), because a wrong no silently drops the screenshot.
-const VISION_PATTERNS: readonly [RegExp, boolean][] = [
+const VISION_PATTERNS: readonly (readonly [RegExp, boolean])[] = [
   [/gpt-4o|gpt-4\.1|gpt-4\.5|gpt-4-turbo|gpt-4.*vision|gpt-5/, true],
   [/(^|\/)o(1-mini|1-preview|3-mini)/, false],
   [/(^|\/)o(1|3|4)(-|$)/, true],
@@ -65,13 +71,13 @@ const VISION_PATTERNS: readonly [RegExp, boolean][] = [
   [/qwen.*-vl|qvq|qwen.*omni/, true],
   [/doubao.*vision|doubao-seed/, true],
   [/glm-\d(\.\d)?v/, true],
-  [/(moonshot|kimi).*vision/, true],
+  ...(pilot ? [] : [[/(moonshot|kimi).*vision/, true]] as const),
   [/grok.*vision|grok-4/, true],
   [/llava|pixtral|minicpm-v|llama-?3\.2.*vision|llama-?4|deepseek-vl/, true],
   [/gpt-3\.5|gpt-4(-\d{4}|-32k)?$|claude-(2|instant)/, false],
   [/qwen-(max|plus|turbo|long|coder)|qwen3-(max|coder)|qwq/, false],
   [/glm-(4-|4\.[5-7](-|$)|z1)/, false],
-  [/moonshot-v1-(\d+k|auto)$|kimi-k2(-|$)/, false],
+  ...(pilot ? [] : [[/moonshot-v1-(\d+k|auto)$|kimi-k2(-|$)/, false]] as const),
   [/doubao-(1[-.]5-)?(pro|lite)/, false],
   [/grok-(2|3)(-|$)|grok-code|grok-beta/, false],
   [/codestral|minimax-m\d|abab/, false],

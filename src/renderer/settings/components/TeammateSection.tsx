@@ -2,25 +2,21 @@ import { Button, Combobox, Dropdown, Input, Option, OptionGroup, Switch, Textare
 import {
   Bot24Regular, ClipboardPaste24Regular, Color24Regular, CursorClick24Regular, DataUsage24Regular, DocumentText24Regular, Emoji24Regular,
   Eye24Regular, Globe24Regular, History24Regular, Keyboard24Regular, MusicNote224Regular, Person24Regular,
-  PlugConnected24Regular, ScanText24Regular, ShieldKeyhole24Regular, Sparkle24Regular, TextEditStyle24Regular, TextField24Regular,
+  ScanText24Regular, ShieldKeyhole24Regular, Sparkle24Regular, TextEditStyle24Regular, TextField24Regular,
 } from '@fluentui/react-icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ALL_PINGS, textureUrl, type PingId } from '../../../shared/pings';
 import { tagColorCss } from '../../../shared/roomColors';
 import { sameTrigger, triggerLabel, type Settings, type TriggerKey } from '../../../shared/settings';
-import { defaultAfterAdd, newAgentProfile } from '../../../shared/teammate/agentProfiles';
-import { AGENT_PRESET_IDS, AGENT_PRESETS, type AgentPresetId } from '../../../shared/teammate/agents';
 import { parsePermissionKey } from '../../../shared/teammate/doRules';
 import { needsKey, PROVIDERS, visionGuess, type ProviderId } from '../../../shared/teammate/providers';
 import {
-  canDoubleTap, INTENT_INSTRUCTION_MAX, INTENT_LABEL_MAX, isBuiltin, TAG_NAME_MAX, type AgentProfile, type BuiltinProfile,
+  canDoubleTap, INTENT_INSTRUCTION_MAX, INTENT_LABEL_MAX, TAG_NAME_MAX, type BuiltinProfile,
   type IntentOverride, type TeammateSettings,
 } from '../../../shared/teammate/settings';
 import { api } from '../api';
 import { useText } from '../text';
 import type { Update } from '../useAppState';
-import { AgentProfileCard } from './AgentProfileCard';
-import { ConnectApps } from './ConnectApps';
 import { DraftInput, Swatches } from './mateFields';
 import { RulesCard } from './RulesCard';
 import { ExpanderRow, OnOffSwitch, SettingRow, SwitchRow } from './rows';
@@ -207,9 +203,7 @@ function PermissionsCard({ s, patch }: { s: TeammateSettings; patch: Patch }) {
     const k = parsePermissionKey(key);
     const profile = k && s.profiles.find((p) => p.id === k.profileId);
     if (!k || !profile) return [];
-    const text = k.action === 'agent'
-      ? m.agentPermission(profile.name, k.tool)
-      : m.permissionLine(profile.name, m.permissionActions[k.action]);
+    const text = m.permissionLine(profile.name, m.permissionActions[k.action]);
     return [{ key, text }];
   });
   if (rows.length === 0) {
@@ -311,7 +305,7 @@ export function ScreenAccessCard() {
   );
 }
 
-/** The Add profile menu: a provider, a coding agent on this computer, or a custom command. */
+/** The Add profile menu: a cloud or local model provider. */
 export function AddProfileMenu({ mate, patch, onAdded }: {
   mate: TeammateSettings; patch: Patch; onAdded(id: string): void;
 }) {
@@ -325,23 +319,13 @@ export function AddProfileMenu({ mate, patch, onAdded }: {
       provider: preset.id, protocol: preset.protocol, baseUrl: preset.baseUrl, model: '',
     };
     onAdded(profile.id);
-    patch({ profiles: [...mate.profiles, profile], defaultProfile: defaultAfterAdd(mate.defaultProfile, profile) });
-  };
-  const addAgent = (preset: AgentPresetId | 'custom') => {
-    const profile = newAgentProfile({ id: newProfileId(), preset, customName: m.agentCustom, tagColor: mate.tagColor });
-    onAdded(profile.id);
-    patch({ profiles: [...mate.profiles, profile], defaultProfile: defaultAfterAdd(mate.defaultProfile, profile) });
+    patch({ profiles: [...mate.profiles, profile], defaultProfile: mate.defaultProfile ?? profile.id });
   };
   return (
     <Dropdown style={{ minWidth: 190 }} placeholder={m.addProfile} value="" selectedOptions={[]}
       onOptionSelect={(_, d) => {
-        const agent = AGENT_PRESET_IDS.find((id) => `agent:${id}` === d.optionValue);
-        if (agent) addAgent(agent);
-        else if (d.optionValue === 'agent:custom') addAgent('custom');
-        else {
-          const preset = PROVIDERS.find((p) => p.id === d.optionValue);
-          if (preset) addProfile(preset.id);
-        }
+        const preset = PROVIDERS.find((p) => p.id === d.optionValue);
+        if (preset) addProfile(preset.id);
       }}>
       <OptionGroup label={m.providerCloud}>
         {PROVIDERS.filter((p) => p.group === 'cloud').map((p) => (
@@ -353,14 +337,6 @@ export function AddProfileMenu({ mate, patch, onAdded }: {
           <Option key={p.id} value={p.id}>{p.name}</Option>
         ))}
       </OptionGroup>
-      <OptionGroup label={m.providerAgents}>
-        {AGENT_PRESET_IDS.map((id) => (
-          <Option key={id} value={`agent:${id}`} text={AGENT_PRESETS[id].name}>
-            {m.agentOption(AGENT_PRESETS[id].name, AGENT_PRESETS[id].checked)}
-          </Option>
-        ))}
-        <Option value="agent:custom" text={m.agentCustom}>{m.agentCustom}</Option>
-      </OptionGroup>
     </Dropdown>
   );
 }
@@ -368,11 +344,9 @@ export function AddProfileMenu({ mate, patch, onAdded }: {
 /** One card per profile; the one `open` returns true for starts open. */
 export function ProfileCards({ mate, patch, open }: { mate: TeammateSettings; patch: Patch; open(id: string): boolean }) {
   const changeProfile = (id: string, p: Partial<BuiltinProfile>) =>
-    patch({ profiles: mate.profiles.map((x) => (x.id === id && isBuiltin(x) ? { ...x, ...p } : x)) });
-  const changeAgent = (id: string, p: Partial<AgentProfile>) =>
-    patch({ profiles: mate.profiles.map((x) => (x.id === id && x.kind === 'agent' ? { ...x, ...p } : x)) });
+    patch({ profiles: mate.profiles.map((x) => (x.id === id ? { ...x, ...p } : x)) });
   const removeProfile = (id: string) => {
-    if (mate.profiles.some((x) => x.id === id && isBuiltin(x))) void api.setTeammateKey(id, ''); // its key goes with it
+    if (mate.profiles.some((x) => x.id === id)) void api.setTeammateKey(id, ''); // its key goes with it
     const profiles = mate.profiles.filter((x) => x.id !== id);
     patch({
       profiles,
@@ -382,10 +356,7 @@ export function ProfileCards({ mate, patch, open }: { mate: TeammateSettings; pa
   };
   return (
     <>
-      {mate.profiles.map((p) => (p.kind === 'agent'
-        ? <AgentProfileCard key={p.id} p={p} open={open(p.id)} onChange={(x) => changeAgent(p.id, x)}
-          onRemove={() => removeProfile(p.id)} />
-        : <ProfileCard key={p.id} p={p} open={open(p.id)} onChange={(x) => changeProfile(p.id, x)}
+      {mate.profiles.map((p) => (<ProfileCard key={p.id} p={p} open={open(p.id)} onChange={(x) => changeProfile(p.id, x)}
           onRemove={() => removeProfile(p.id)} />))}
     </>
   );
@@ -539,12 +510,6 @@ export function TeammateSection({ settings: s, update }: { settings: Settings; u
       </ExpanderRow>
       <InstructionsCard />
       <PermissionsCard s={mate} patch={patch} />
-      <ExpanderRow icon={<PlugConnected24Regular />} title={m.agentsPing} description={m.agentsPingDesc}
-        control={<OnOffSwitch checked={mate.agentsCanPing} label={m.agentsPing}
-          onChange={(agentsCanPing) => patch({ agentsCanPing })} />}>
-        <ConnectApps />
-      </ExpanderRow>
-
       <SwitchRow icon={<Emoji24Regular />} title={m.emotes} description={m.emotesDesc}
         checked={mate.emotes} onChange={(emotes) => patch({ emotes })} />
       <SwitchRow icon={<MusicNote224Regular />} title={m.receiptSound} description={m.receiptSoundDesc}

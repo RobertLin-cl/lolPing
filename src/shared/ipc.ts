@@ -286,10 +286,7 @@ export type SecretResult = { ok: boolean; error?: 'unavailable' };
 export type CheckKeyResult =
   | { ok: true; models: string[] }
   | { ok: false; error: 'auth' | 'network' | 'other'; message: string };
-/** Check on an agent profile: what `<command> --version` printed. `detail` is the command, or the first line of stderr. */
-export type CheckAgentResult =
-  | { ok: true; version: string }
-  | { ok: false; reason: 'notFound' | 'timeout' | 'failed'; detail: string };
+
 /** The tokens the teammate's providers reported this month. */
 export interface UsageMonth {
   /** YYYY-MM */
@@ -305,6 +302,7 @@ export interface TeammateStatus {
   screenAccess: boolean | null;
 }
 export const TEAMMATE_HISTORY_OPS: readonly TeammateHistoryOp[] = ['open', 'pause', 'resume', 'clear'];
+
 
 // SETTINGS_CH lives in its own module so the settings preload can import it without sharing a chunk
 // with the overlay preload (a sandboxed preload can only require('electron'), never a sibling file).
@@ -366,21 +364,8 @@ export interface SettingsApi {
   setTeammateKey(profileId: string, key: string): Promise<SecretResult>;
   hasTeammateKey(profileId: string): Promise<boolean>;
   checkTeammateKey(profileId: string): Promise<CheckKeyResult>;
-  /** Runs an agent profile's command with --version. The main process looks the profile up; no command comes from here. */
-  checkTeammateAgent(profileId: string): Promise<CheckAgentResult>;
-  /** Shows the system folder picker; the chosen path, or null when it was cancelled. */
-  pickTeammateFolder(): Promise<string | null>;
-  /**
-   * What the agent profile's agent needs to add lolPing: the JSON for its MCP file, or its `mcp add` line; null for
-   * an unknown or custom profile, or when it can't be made.
-   */
-  getTeammateAgentSnippet(profileId: string): Promise<{ text: string } | null>;
-  /** The text to paste into the app with this CONNECT_APPS id (its config or command line); null for an unknown app. */
-  getTeammateConnectSnippet(appId: string): Promise<{ text: string } | null>;
   /** Foreground app names of this session's asks, newest first: the App field of a rule offers them. */
   getTeammateRecentApps(): Promise<string[]>;
-  /** The editors found on this computer, named as the helper names the foreground app. */
-  getTeammateEditors(): Promise<string[]>;
   setTeammateInstructions(text: string): Promise<SecretResult>;
   /** Your instructions: the user's own text, so this window may read it back. */
   getTeammateInstructions(): Promise<string>;

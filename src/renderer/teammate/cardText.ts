@@ -39,9 +39,9 @@ export function bubbleButtons(more: boolean, put: string | null): ('more' | 'put
   return [...(more ? ['more' as const] : []), ...(put ? ['put' as const] : [])];
 }
 
-/** The card's buttons in order, the put button last for the same reason; `answerOnly` drops Whole picture. */
-export function cardButtons(put: string | null, answerOnly = false): ('copy' | 'deep' | 'history' | 'put')[] {
-  return ['copy', ...(answerOnly ? [] : ['deep' as const]), 'history', ...(put ? ['put' as const] : [])];
+/** The card's buttons in order, the put button last for the same reason. */
+export function cardButtons(put: string | null): ('copy' | 'deep' | 'history' | 'put')[] {
+  return ['copy', 'deep', 'history', ...(put ? ['put' as const] : [])];
 }
 
 /** A put button this new may have appeared under a click meant for something else: that click is not consent. */
@@ -69,13 +69,6 @@ export class PutGuard {
 /** What a consent card asks, for a PutGuard: a new card or a changed one is new under the pointer. */
 export function consentKey(s: Pick<ConsentState, 'serial' | 'action' | 'text' | 'detail' | 'always'>): string {
   return JSON.stringify([s.serial ?? 0, s.action, s.text, s.detail, s.always]);
-}
-
-/** "+12 more lines · +3 more edits": what an agent's detail left out, said under its box; '' when nothing was. */
-export function consentMore(s: Pick<ConsentState, 'moreLines' | 'moreEdits'>, ui: Strings['teammate']['ui']): string {
-  return [
-    s.moreLines ? ui.moreLines(s.moreLines) : '', s.moreEdits ? ui.moreEdits(s.moreEdits) : '',
-  ].filter(Boolean).join(ui.sep);
 }
 
 /** What a form preview lists, for a PutGuard: a fill can't be undone, so a new or changed preview arms again. */

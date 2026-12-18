@@ -13,7 +13,7 @@ import { receiptPoint, zoomRect, type Rect } from '../../../src/shared/teammate/
 import type { ThreadRecord } from '../../../src/shared/teammate/history';
 import { intentFor } from '../../../src/shared/teammate/intents';
 import { bubbleMs } from '../../../src/shared/teammate/line';
-import { DEFAULT_TEAMMATE, type AgentProfile, type BuiltinProfile, type TeammateSettings } from '../../../src/shared/teammate/settings';
+import { DEFAULT_TEAMMATE, type BuiltinProfile, type TeammateSettings } from '../../../src/shared/teammate/settings';
 import type { ActionCall, ToolDef } from '../../../src/shared/teammate/tools';
 import type { BubbleState, CardState } from '../../../src/shared/teammateIpc';
 
@@ -146,7 +146,6 @@ function harness(opts: HarnessOptions = {}) {
 
   const deps: AskDeps = {
     settings: () => settings,
-    enabled: () => true,
     lang: () => 'en',
     secrets: {
       available: () => true,
@@ -287,7 +286,6 @@ function harness(opts: HarnessOptions = {}) {
     ...(opts.recordActions ? { actions: runner } : {}),
     files: {
       read: async (p) => Buffer.from(p),
-      write: async (p) => void disk.add(p),
       makeDir: async (d) => void disk.add(d),
       removeDir: async (d) => {
         for (const f of [...disk]) if (f === d || f.startsWith(`${d}/`)) disk.delete(f);
@@ -505,19 +503,6 @@ describe('AskController', () => {
       expect(h.bubbles().map((b) => b.line)).toEqual([t.ask.failed.noProfile]);
       expect(h.ctl.running).toBe(false);
     }
-  });
-
-  it('asks for a restart when an agent profile is routed but agents can\'t run', async () => {
-    const agent: AgentProfile = {
-      id: 'ag', kind: 'agent', name: 'Claude', tagColor: 1, tagColorCustom: null, preset: 'claude', command: 'claude',
-      customArgs: [], folder: { kind: 'editor', folders: [] }, timeoutS: 300,
-    };
-    const h = harness({ teammate: { profiles: [agent], defaultProfile: 'ag' } });
-    h.ctl.ask([spot('danger')]);
-    await flush();
-    expect(h.adapters).toEqual([]);
-    expect(h.bubbles().map((b) => b.line)).toEqual([t.ask.agent.noBridge]);
-    expect(h.ctl.running).toBe(false);
   });
 
   it('fails with a line when nothing is received in 10 s', async () => {
@@ -1539,7 +1524,7 @@ describe('AskController', () => {
       await flush();
       expect(h.taken).toEqual([{ tool: 'paste', text: 'Friday works.', mode: 'replace' }]);
       expect(h.takenRuns).toEqual([{
-        id: h.tickets[0], profileId: 'fast', profileName: 'fast', tag: TAG, app: 'notepad.exe', window: '263544',
+        id: h.tickets[0], profileId: 'fast', tag: TAG, app: 'notepad.exe', window: '263544',
         lang: 'en',
         spot: { x: 1000, y: 800 }, at: { x: 500, y: 400 }, box,
         focus: { kind: 'field', label: 'Reply', value: 'teh text', secure: false },
@@ -1548,7 +1533,6 @@ describe('AskController', () => {
           id: '42.7.1', kind: 'text', label: 'Reply', group: '', value: '', secure: false, required: false, options: [],
           box,
         }],
-        cwd: null,
       }]);
       // A new ask, or a pause, drops whatever is still waiting for consent.
       const before = h.runnerCancels();

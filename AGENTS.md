@@ -4,7 +4,7 @@ This file is for everyone who changes code here: maintainers, contributors, and 
 
 ## What lolPing is
 
-A League of Legends ping wheel for the Windows and macOS desktop. Hold a key, drag, release on a slice, and a League ping appears with its sound. Emotes, rooms (pinging with friends over the local network or public Nostr relays) and the AI teammate (an ask wheel whose pings an AI model or a coding agent answers at the spot) are built on the same wheel. It starts with the system, sits in the tray, and stays out of the way of normal mouse and keyboard use.
+A League of Legends ping wheel for the Windows and macOS desktop. Hold a key, drag, release on a slice, and a League ping appears with its sound. Emotes, rooms (pinging with friends over the local network or public Nostr relays) and the AI teammate (an ask wheel whose pings an AI model answers at the spot) are built on the same wheel. It starts with the system, sits in the tray, and stays out of the way of normal mouse and keyboard use.
 
 Supported today: Windows 11 x64, macOS 13+ on Apple Silicon, and Linux x64 on X11 (experimental, no Wayland).
 
@@ -24,7 +24,7 @@ Whatever a change adds, the app keeps doing these:
 | Path | What lives there |
 | --- | --- |
 | `native/hook-helper/` | C++ input helper: global hooks (Windows), event tap (macOS), or XInput2/XTest (Linux X11). The gesture state machine is `decision.cpp`, tested by `tests/helper_tests.cpp`. Talks to Electron in JSON lines (`src/shared/protocol.ts`). The same folder builds the context helper (`src/context_*`, tested by `tests/context_tests.cpp`), a separate process that captures the screen, reads text and fields, and pastes for the teammate, so none of that runs next to the input hooks (`src/shared/teammate/contextProtocol.ts`). |
-| `src/main/` | Electron main process: helper bridge, overlays, settings store, rooms, updater, tray. The teammate's glue is in `teammate/` (asks, context client, file readers, model providers, agent runner, history, secrets) and the MCP bridge for coding agents in `mcp/`. |
+| `src/main/` | Electron main process: helper bridge, overlays, settings store, rooms, updater, tray. The teammate's glue is in `teammate/` (asks, context client, file readers, model providers, history, secrets). |
 | `src/preload/` | The bridge each window gets. Expose only what that window needs. |
 | `src/renderer/overlay/` | The wheel and pings, plain TypeScript and DOM, no framework |
 | `src/renderer/settings/` | The settings window, React + Fluent UI v9 |
