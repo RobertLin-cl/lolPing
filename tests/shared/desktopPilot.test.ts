@@ -6,7 +6,7 @@ describe('desktopPilot', () => {
   it('drops old command profiles and their references while keeping model and ping settings', () => {
     const model = {
       id: 'model', kind: 'builtin', name: 'Model', provider: 'ollama', protocol: 'openai',
-      baseUrl: 'http://localhost:11434/v1', model: 'local',
+      baseUrl: 'http://localhost:8080/v1', model: 'local',
     };
     const settings = desktopPilotSettings({
       volume: 42, features: { teammate: true, emotes: true },
@@ -20,7 +20,7 @@ describe('desktopPilot', () => {
     });
     expect(settings.volume).toBe(42);
     expect(settings.features).toMatchObject({ teammate: false, emotes: true });
-    expect(settings.teammate.profiles).toMatchObject([model]);
+    expect(settings.teammate.profiles).toMatchObject([{ ...model, provider: 'custom' }]);
     expect(settings.teammate).toMatchObject({ defaultProfile: null, deepProfile: 'model', permissions: ['model:open'] });
     expect(settings.teammate.rules).toMatchObject([{ app: 'Browser', profile: 'model' }]);
     expect(settings.teammate).not.toHaveProperty('agentsCanPing');

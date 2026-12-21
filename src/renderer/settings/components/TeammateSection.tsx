@@ -1,4 +1,4 @@
-import { Button, Combobox, Dropdown, Input, Option, OptionGroup, Switch, Textarea } from '@fluentui/react-components';
+import { Button, Combobox, Dropdown, Input, Option, Switch, Textarea } from '@fluentui/react-components';
 import {
   Bot24Regular, ClipboardPaste24Regular, Color24Regular, CursorClick24Regular, DataUsage24Regular, DocumentText24Regular, Emoji24Regular,
   Eye24Regular, Globe24Regular, History24Regular, Keyboard24Regular, MusicNote224Regular, Person24Regular,
@@ -305,7 +305,7 @@ export function ScreenAccessCard() {
   );
 }
 
-/** The Add profile menu: a cloud or local model provider. */
+/** The Add profile menu offers preset and custom endpoints. */
 export function AddProfileMenu({ mate, patch, onAdded }: {
   mate: TeammateSettings; patch: Patch; onAdded(id: string): void;
 }) {
@@ -327,16 +327,7 @@ export function AddProfileMenu({ mate, patch, onAdded }: {
         const preset = PROVIDERS.find((p) => p.id === d.optionValue);
         if (preset) addProfile(preset.id);
       }}>
-      <OptionGroup label={m.providerCloud}>
-        {PROVIDERS.filter((p) => p.group === 'cloud').map((p) => (
-          <Option key={p.id} value={p.id}>{p.name}</Option>
-        ))}
-      </OptionGroup>
-      <OptionGroup label={m.providerLocal}>
-        {PROVIDERS.filter((p) => p.group === 'local').map((p) => (
-          <Option key={p.id} value={p.id}>{p.name}</Option>
-        ))}
-      </OptionGroup>
+      {PROVIDERS.map((p) => <Option key={p.id} value={p.id}>{p.name}</Option>)}
     </Dropdown>
   );
 }

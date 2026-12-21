@@ -363,8 +363,8 @@ describe('teammate IPC without keys', () => {
   it('checks a local server with no key, and says whether keys, history and screen capture are available', async () => {
     const keys: string[] = [];
     const local: BuiltinProfile = {
-      id: 'local', kind: 'builtin', name: 'Ollama', tagColor: 3, tagColorCustom: null, provider: 'ollama',
-      protocol: 'openai', baseUrl: 'http://localhost:11434/v1', model: '',
+      id: 'local', kind: 'builtin', name: 'Local', tagColor: 3, tagColorCustom: null, provider: 'custom',
+      protocol: 'openai', baseUrl: 'http://localhost:8080/v1', model: '',
     };
     let available = true;
     const secrets = {

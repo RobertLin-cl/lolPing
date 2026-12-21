@@ -883,7 +883,7 @@ Accessibility walks and screen reads can block for seconds on a hung app and can
 
 ### Engines
 
-- **Built-in client (`src/main/teammate/providers/`):** `fetch` with a small SSE reader, no SDK. `openaiCompat.ts` speaks chat completions with tools and image parts, and `anthropic.ts` the Messages API. Presets (`src/shared/teammate/providers.ts`, data only): Anthropic, DeepSeek, Doubao, GLM, Google Gemini, Kimi, MiniMax, Mistral, OpenAI, OpenRouter, Qwen and xAI; LM Studio and Ollama on localhost; and Custom. Base URLs are filled in and editable, and there is no default provider. **Check key** only lists models (`GET models`), never sends a completion, and keeps the key out of error text.
+- **Built-in client (`src/main/teammate/providers/`):** `fetch` with a small SSE reader, no SDK. `openaiCompat.ts` speaks chat completions with tools and image parts, and `anthropic.ts` the Messages API. Presets in `src/shared/teammate/providers.ts` are Anthropic, OpenAI and Google Gemini. The custom entry starts with an empty base URL. Removed presets become custom profiles with their saved endpoint, model and protocol. There is no default provider. **Check key** only lists models (`GET models`), never sends a completion, and keeps the key out of error text.
 - **Profiles and routing (`src/shared/teammate/router.ts`, `appRules.ts`):** a profile is a provider with a model and a key. First match wins: an app rule (app, optional window-title text, optional intents, profile), then the deep profile for Whole picture, then the default profile. A rule to a missing profile falls through. The card footer says why ("Rule: Code", "Default").
 
 ### Actions and consent

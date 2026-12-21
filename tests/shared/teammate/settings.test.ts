@@ -67,9 +67,13 @@ describe('normalizeTeammate', () => {
     expect('vision' in (t.profiles[0] ?? {})).toBe(false);
   });
 
-  it('drops a profile with an unknown provider or a repeated id', () => {
-    const t = normalizeTeammate({ profiles: [validProfile, validProfile, { ...validProfile, id: 'b', provider: 'x' }] }, win);
-    expect(t.profiles.map((p) => p.id)).toEqual(['a']);
+  it('keeps saved endpoints and app rules when a removed preset becomes a custom profile', () => {
+    const old = { ...validProfile, id: 'b', provider: 'ollama', baseUrl: 'http://localhost:6789/v1' };
+    const rules = [{ app: 'Editor', titleContains: '', intents: [], profile: 'b' }];
+    const t = normalizeTeammate({ profiles: [validProfile, validProfile, old], defaultProfile: 'b', rules }, win);
+    expect(t.profiles).toEqual([validProfile, { ...old, provider: 'custom' }]);
+    expect(t.defaultProfile).toBe('b');
+    expect(t.rules).toEqual(rules);
   });
 
   it('keeps only intent overrides for known pings', () => {

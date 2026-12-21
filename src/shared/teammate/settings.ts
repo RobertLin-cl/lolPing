@@ -162,10 +162,13 @@ function profile(raw: unknown): Profile | null {
   if (!isObj(raw)) return null;
   const { id, name, provider, protocol, baseUrl, model } = raw;
   if (typeof id !== 'string' || id === '' || id.length > 64 || typeof name !== 'string') return null;
-  if (raw.kind !== 'builtin' || typeof baseUrl !== 'string' || typeof model !== 'string' || !oneOf(provider, PROVIDER_IDS)
+  if (raw.kind !== 'builtin' || typeof baseUrl !== 'string' || typeof model !== 'string'
+    || typeof provider !== 'string' || provider.trim() === ''
     || !oneOf(protocol, ['openai', 'anthropic'] as const)) return null;
+  // Removed presets keep their saved endpoint and protocol without restoring their defaults.
   return {
-    id, kind: 'builtin', name: cut(name.trim(), 60), provider, protocol, baseUrl: cut(baseUrl, FIELD_MAX), model: cut(model, 200),
+    id, kind: 'builtin', name: cut(name.trim(), 60), provider: oneOf(provider, PROVIDER_IDS) ? provider : 'custom',
+    protocol, baseUrl: cut(baseUrl, FIELD_MAX), model: cut(model, 200),
     ...tagOf(raw),
   };
 }

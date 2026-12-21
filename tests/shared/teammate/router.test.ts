@@ -3,8 +3,8 @@ import { route } from '../../../src/shared/teammate/router';
 import type { AppRule, BuiltinProfile, TeammateSettings } from '../../../src/shared/teammate/settings';
 
 const builtin = (id: string): BuiltinProfile => ({
-  id, kind: 'builtin', name: id, tagColor: 3, tagColorCustom: null, provider: 'deepseek', protocol: 'openai',
-  baseUrl: 'https://api.deepseek.com', model: 'm',
+  id, kind: 'builtin', name: id, tagColor: 3, tagColorCustom: null, provider: 'openai', protocol: 'openai',
+  baseUrl: 'https://api.openai.com/v1', model: 'm',
 });
 const rule = (over: Partial<AppRule>): AppRule => ({ app: 'Code', titleContains: '', intents: [], profile: 'editor1', ...over });
 

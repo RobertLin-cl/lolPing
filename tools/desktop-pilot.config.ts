@@ -7,7 +7,6 @@ export default defineConfig({
   root: resolve('src/renderer'),
   base: './',
   publicDir: resolve('assets'),
-  define: { __LOLPING_DESKTOP_PILOT__: 'true' },
   plugins: [react(), pruneAssets(), {
     name: 'desktop-pilot-entry',
     enforce: 'pre',

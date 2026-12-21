@@ -1,57 +1,29 @@
-declare const __LOLPING_DESKTOP_PILOT__: boolean | undefined;
-const pilot = typeof __LOLPING_DESKTOP_PILOT__ !== 'undefined' && __LOLPING_DESKTOP_PILOT__;
-
-const BASE_PROVIDER_IDS = [
-  'openai', 'anthropic', 'gemini', 'deepseek', 'qwen', 'doubao', 'glm', 'minimax', 'xai', 'mistral', 'openrouter',
-  'ollama', 'lmstudio', 'custom',
-] as const;
-export type ProviderId = (typeof BASE_PROVIDER_IDS)[number] | 'kimi';
-export const PROVIDER_IDS: readonly ProviderId[] = [...BASE_PROVIDER_IDS, ...(pilot ? [] : ['kimi'] as const)];
+export const PROVIDER_IDS = ['anthropic', 'openai', 'gemini', 'custom'] as const;
+export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export interface ProviderPreset {
   id: ProviderId;
   /** Brand name, the same in every language. */
   name: string;
-  group: 'cloud' | 'local';
   protocol: 'openai' | 'anthropic';
   /** Editable in the profile; Custom starts empty. */
   baseUrl: string;
 }
 
-/** Grouped (cloud, local) and alphabetical, with Custom last. No provider is the default. */
 export const PROVIDERS: readonly ProviderPreset[] = [
-  { id: 'anthropic', name: 'Anthropic', group: 'cloud', protocol: 'anthropic', baseUrl: 'https://api.anthropic.com' },
-  { id: 'deepseek', name: 'DeepSeek', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.deepseek.com' },
+  { id: 'anthropic', name: 'Anthropic', protocol: 'anthropic', baseUrl: 'https://api.anthropic.com' },
+  { id: 'openai', name: 'OpenAI', protocol: 'openai', baseUrl: 'https://api.openai.com/v1' },
   {
-    id: 'doubao', name: 'Doubao', group: 'cloud', protocol: 'openai', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-  },
-  { id: 'glm', name: 'GLM', group: 'cloud', protocol: 'openai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4' },
-  {
-    id: 'gemini', name: 'Google Gemini', group: 'cloud', protocol: 'openai',
+    id: 'gemini', name: 'Google Gemini', protocol: 'openai',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
   },
-  ...(pilot ? [] : [
-    { id: 'kimi', name: 'Kimi', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.moonshot.cn/v1' } satisfies ProviderPreset,
-  ]),
-  { id: 'minimax', name: 'MiniMax', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.minimaxi.com/v1' },
-  { id: 'mistral', name: 'Mistral', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.mistral.ai/v1' },
-  { id: 'openai', name: 'OpenAI', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.openai.com/v1' },
-  { id: 'openrouter', name: 'OpenRouter', group: 'cloud', protocol: 'openai', baseUrl: 'https://openrouter.ai/api/v1' },
-  {
-    id: 'qwen', name: 'Qwen', group: 'cloud', protocol: 'openai',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-  },
-  { id: 'xai', name: 'xAI', group: 'cloud', protocol: 'openai', baseUrl: 'https://api.x.ai/v1' },
-  { id: 'lmstudio', name: 'LM Studio', group: 'local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1' },
-  { id: 'ollama', name: 'Ollama', group: 'local', protocol: 'openai', baseUrl: 'http://localhost:11434/v1' },
-  { id: 'custom', name: 'Custom', group: 'cloud', protocol: 'openai', baseUrl: '' },
+  { id: 'custom', name: 'Custom', protocol: 'openai', baseUrl: '' },
 ];
 
 const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 
-/** Local servers take no key: Ollama and LM Studio always, and a Custom profile pointed at this computer. */
+/** A custom profile pointed at this computer does not need a key. */
 export function needsKey(p: { provider: ProviderId; baseUrl: string }): boolean {
-  if (p.provider === 'ollama' || p.provider === 'lmstudio') return false;
   if (p.provider !== 'custom') return true;
   try {
     return !LOCAL_HOSTS.includes(new URL(p.baseUrl).hostname);
@@ -67,20 +39,8 @@ const VISION_PATTERNS: readonly (readonly [RegExp, boolean])[] = [
   [/(^|\/)o(1-mini|1-preview|3-mini)/, false],
   [/(^|\/)o(1|3|4)(-|$)/, true],
   [/claude-(3|[4-9]|(opus|sonnet|haiku)-[4-9])/, true],
-  [/gemini|gemma-?3/, true],
-  [/qwen.*-vl|qvq|qwen.*omni/, true],
-  [/doubao.*vision|doubao-seed/, true],
-  [/glm-\d(\.\d)?v/, true],
-  ...(pilot ? [] : [[/(moonshot|kimi).*vision/, true]] as const),
-  [/grok.*vision|grok-4/, true],
-  [/llava|pixtral|minicpm-v|llama-?3\.2.*vision|llama-?4|deepseek-vl/, true],
+  [/gemini/, true],
   [/gpt-3\.5|gpt-4(-\d{4}|-32k)?$|claude-(2|instant)/, false],
-  [/qwen-(max|plus|turbo|long|coder)|qwen3-(max|coder)|qwq/, false],
-  [/glm-(4-|4\.[5-7](-|$)|z1)/, false],
-  ...(pilot ? [] : [[/moonshot-v1-(\d+k|auto)$|kimi-k2(-|$)/, false]] as const),
-  [/doubao-(1[-.]5-)?(pro|lite)/, false],
-  [/grok-(2|3)(-|$)|grok-code|grok-beta/, false],
-  [/codestral|minimax-m\d|abab/, false],
 ];
 
 /** Whether a model can see images, from its name; null when the name is unknown (treated as yes until refused). */

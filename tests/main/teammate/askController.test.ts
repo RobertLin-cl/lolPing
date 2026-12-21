@@ -1191,7 +1191,7 @@ describe('AskController', () => {
   });
 
   it('asks a local server with no key', async () => {
-    const local: BuiltinProfile = { ...profile('fast'), provider: 'ollama', baseUrl: 'http://localhost:11434/v1' };
+    const local: BuiltinProfile = { ...profile('fast'), provider: 'custom', baseUrl: 'http://localhost:8080/v1' };
     const keys: string[] = [];
     const h = harness({
       key: null, teammate: { profiles: [local] }, steps: [answers([call('say', { text: 'Local answer.' })])],

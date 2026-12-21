@@ -51,7 +51,7 @@ function messages(system: string, turns: Turn[]): unknown[] {
 export function openaiCompatAdapter(p: BuiltinProfile, key: string, fetchImpl: typeof fetch): ProviderAdapter {
   const headers = (): Record<string, string> => ({
     'content-type': 'application/json',
-    // Local servers (Ollama, LM Studio) take no key.
+    // Loopback custom endpoints can be used without a key.
     ...(key === '' ? {} : { authorization: `Bearer ${key}` }),
   });
   return {
@@ -61,8 +61,8 @@ export function openaiCompatAdapter(p: BuiltinProfile, key: string, fetchImpl: t
         stream: true,
         messages: messages(req.system, req.turns),
       };
-      // Mistral refuses fields it doesn't know and sends usage anyway.
-      if (p.provider !== 'mistral') body.stream_options = { include_usage: true };
+      // Custom endpoints may reject optional stream fields.
+      if (p.provider !== 'custom') body.stream_options = { include_usage: true };
       if (req.tools.length > 0) body.tools = req.tools.map((t) => ({ type: 'function', function: t }));
       const res = await send(fetchImpl, joinUrl(p.baseUrl, 'chat/completions'), {
         method: 'POST', headers: headers(), body: JSON.stringify(body),
@@ -121,7 +121,7 @@ export function openaiCompatAdapter(p: BuiltinProfile, key: string, fetchImpl: t
         if (chunk.error !== undefined && chunk.error !== null) throw streamError(chunk);
         readUsage(chunk.usage);
         const choice: unknown = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
-        // Kimi (Moonshot) puts usage on the choice instead of the chunk.
+        // Some compatible servers report usage on the choice.
         if (isRecord(choice)) readUsage(choice.usage);
         const delta = isRecord(choice) ? choice.delta : undefined;
         if (!isRecord(delta)) return;

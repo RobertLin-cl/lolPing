@@ -159,6 +159,7 @@ describe('provider adapters', () => {
     expect(h.log[0]).toBe('accepted');
     expect(fake.requests).toHaveLength(1);
     expect(fake.requests[0]).toMatchObject({ method: 'POST', url: '/v1/chat/completions' });
+    expect(lastBody()).not.toHaveProperty('stream_options');
     expect(lastBody()).toMatchObject({
       model: 'm1',
       stream: true,
